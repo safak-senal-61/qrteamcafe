@@ -1,0 +1,67 @@
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import authRoutes from './routes/auth';
+import menuRoutes from './routes/menu';
+import orderRoutes from './routes/orders';
+import waiterRoutes from './routes/waiter';
+import { HttpError, type AppEnv } from './env';
+
+export { RealtimeHub } from './realtime';
+
+const app = new Hono<AppEnv>();
+
+app.use('*', async (c, next) => {
+  const allowed = (c.env.CORS_ORIGINS ?? '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
+  return cors({
+    origin: (origin) => {
+      if (!origin) return '*';
+      if (allowed.length === 0) return origin;
+      if (allowed.includes(origin)) return origin;
+      if (origin.startsWith('http://localhost')) return origin;
+      return allowed[0] ?? '*';
+    },
+    allowHeaders: ['Content-Type', 'Authorization'],
+    allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+    credentials: true,
+    maxAge: 600,
+  })(c, next);
+});
+
+app.get('/health', (c) =>
+  c.json({ ok: true, service: 'qrders-api', runtime: 'cloudflare-workers', time: new Date().toISOString() }),
+);
+
+/** WebSocket bağlantısı: kafe başına tek Durable Object odası. */
+app.get('/ws', async (c) => {
+  const cafeId = c.req.query('cafeId');
+  if (!cafeId) return c.json({ message: 'cafeId gerekli' }, 400);
+
+  const stub = c.env.ROOMS.get(c.env.ROOMS.idFromName(cafeId));
+  const url = new URL('https://realtime/ws');
+  url.searchParams.set('role', c.req.query('role') ?? 'client');
+  const tableId = c.req.query('tableId');
+  if (tableId) url.searchParams.set('tableId', tableId);
+
+  return stub.fetch(new Request(url.toString(), { headers: c.req.raw.headers }));
+});
+
+app.route('/', authRoutes);
+app.route('/', menuRoutes);
+app.route('/', orderRoutes);
+app.route('/', waiterRoutes);
+
+app.notFound((c) => c.json({ message: 'Endpoint bulunamadı', path: c.req.path }, 404));
+
+app.onError((err, c) => {
+  if (err instanceof HttpError) {
+    return c.json({ message: err.message, statusCode: err.status }, err.status as any);
+  }
+  console.error('unhandled error', err);
+  return c.json({ message: 'Sunucu hatası', statusCode: 500 }, 500);
+});
+
+export default app;
