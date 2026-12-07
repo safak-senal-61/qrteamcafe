@@ -62,7 +62,6 @@ jobs:
         run: npx opennextjs-cloudflare deploy
 
   api-worker-check:
-    if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.changed_files, 'worker') }}
     runs-on: ubuntu-latest
     defaults:
       run:
