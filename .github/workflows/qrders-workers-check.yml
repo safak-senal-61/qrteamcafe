@@ -8,7 +8,6 @@ on:
   push:
     branches:
       - master
-      - feat/cloudflare-workers-frontend
     paths:
       - "client/**"
       - ".github/workflows/qrders-workers-check.yml"
