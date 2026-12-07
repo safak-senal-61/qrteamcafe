@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import mediaRoutes from './routes/media';
 import { cors } from 'hono/cors';
 import authRoutes from './routes/auth';
 import menuRoutes from './routes/menu';
@@ -28,7 +29,15 @@ app.use('*', async (c, next) => {
       if (origin.startsWith('http://localhost')) return origin;
       return allowed[0] ?? '*';
     },
-    allowHeaders: ['Content-Type', 'Authorization'],
+    allowHeaders: [
+      'Content-Type',
+      'Authorization',
+      'Cache-Control',
+      'Pragma',
+      'Accept',
+      'Origin',
+      'X-Requested-With',
+    ],
     allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
     credentials: true,
     maxAge: 600,
@@ -71,5 +80,7 @@ app.onError((err, c) => {
   console.error('unhandled error', err);
   return c.json({ message: 'Sunucu hatası', statusCode: 500 }, 500);
 });
+
+app.route('/', mediaRoutes);
 
 export default app;

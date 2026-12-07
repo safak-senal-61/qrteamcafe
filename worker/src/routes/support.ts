@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { getSql, camelize } from '../db';
 import { requireAuth, requireCafeAdmin } from '../auth';
 import { HttpError, type AppEnv } from '../env';
+import { saveMedia } from './media';
 
 const support = new Hono<AppEnv>();
 
@@ -67,9 +68,73 @@ support.get('/issue-reports', requireAuth, requireCafeAdmin, async (c) => {
 support.get('/payments/cards', requireAuth, requireCafeAdmin, async (c) => c.json([]));
 
 /**
- * Ürün görsel kütüphanesi. Görseller S3 klasöründe listelendiği için Worker'da
- * erişilemiyor; istemci boş liste durumunu gösteriyor.
+ * Ürün görsel kütüphanesi. Kayıtlar `gallery_images` tablosunda tutuluyor;
+ * `q` verilirse ad ve dosya adı üzerinden aranıyor.
  */
-support.get('/products/gallery-images', requireAuth, async (c) => c.json([]));
+support.get('/products/gallery-images', requireAuth, async (c) => {
+  const sql = getSql(c.env);
+  const q = (c.req.query('q') ?? '').trim();
+
+  const rows = (
+    q
+      ? await sql`
+          select id, name, filename, category, url, created_at
+          from gallery_images
+          where name ilike ${'%' + q + '%'} or filename ilike ${'%' + q + '%'}
+          order by created_at desc
+          limit 200
+        `
+      : await sql`
+          select id, name, filename, category, url, created_at
+          from gallery_images
+          order by created_at desc
+          limit 200
+        `
+  ) as any[];
+
+  return c.json(
+    rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      filename: row.filename,
+      category: row.category,
+      url: row.url,
+      createdAt: row.created_at,
+    })),
+  );
+});
+
+/** Kütüphaneye yeni görsel ekleme. */
+support.post('/products/gallery-images', requireAuth, requireCafeAdmin, async (c) => {
+  const form = await c.req.formData().catch(() => null);
+  const file = form?.get('file') as File | string | null;
+  if (!file || typeof file === 'string') throw new HttpError(400, 'Dosya bulunamadı');
+
+  const url = await saveMedia(c.env, file);
+  const rawName = String(form?.get('name') ?? '').trim();
+  const name = rawName || file.name.replace(/\.[^.]+$/, '') || 'Görsel';
+  const category = form?.get('category') ? String(form?.get('category')) : null;
+  const id = crypto.randomUUID();
+  const filename = `${id.slice(0, 8)}-${file.name || 'gorsel.png'}`;
+
+  const sql = getSql(c.env);
+  const rows = (await sql`
+    insert into gallery_images (id, name, filename, category, url)
+    values (${id}, ${name}, ${filename}, ${category}, ${url})
+    returning id, name, filename, category, url, created_at
+  `) as any[];
+
+  return c.json(
+    {
+      id: rows[0].id,
+      name: rows[0].name,
+      filename: rows[0].filename,
+      category: rows[0].category,
+      url: rows[0].url,
+      createdAt: rows[0].created_at,
+    },
+    201,
+  );
+});
 
 export default support;

@@ -65,6 +65,7 @@ const getFullUrl = (url: string | null | undefined) => {
 
 export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
@@ -173,6 +174,10 @@ export default function SettingsPage() {
         cache: 'no-store',
         headers
       });
+      if (!res.ok) {
+        throw new Error(`Ayarlar alınamadı (${res.status})`);
+      }
+
       if (res.ok) {
         const data = await res.json();
         
@@ -189,6 +194,7 @@ export default function SettingsPage() {
     } catch { return []; }
   };
 
+        setLoadError(false);
         setFormData({
           name: data.name || '',
           type: data.type || 'cafe',
@@ -234,6 +240,7 @@ export default function SettingsPage() {
         });
       }
     } catch {
+      setLoadError(true);
       toast.error('İşletme bilgileri yüklenemedi.');
     } finally {
       setLoading(false);
@@ -1062,7 +1069,15 @@ export default function SettingsPage() {
         </Tabs>
 
         <div className="mt-6 flex justify-end">
-          <Button type="submit" size="lg" disabled={saving}>
+          {loadError && (
+            <div className="mr-auto flex flex-wrap items-center gap-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              <span>İşletme bilgileri sunucudan alınamadı. Boş formu kaydetmek mevcut bilgileri siler, bu yüzden kaydetme kapalı.</span>
+              <Button type="button" variant="outline" size="sm" onClick={() => { setLoadError(false); setLoading(true); fetchCafe(); }}>
+                Yeniden dene
+              </Button>
+            </div>
+          )}
+          <Button type="submit" size="lg" disabled={saving || loadError}>
             {saving ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
