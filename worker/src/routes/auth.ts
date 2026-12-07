@@ -167,7 +167,7 @@ async function sendPasswordResetEmail(
 }
 
 async function issuePasswordResetCode(
-  c: Parameters<Parameters<typeof auth.post>[1]>[0],
+  c: any,
   email: string,
   audience: 'admin' | 'customer',
 ) {
@@ -199,7 +199,7 @@ async function issuePasswordResetCode(
   return c.json({ message: 'Şifre sıfırlama kodu e-posta adresinize gönderildi.' });
 }
 
-async function verifyPasswordResetCode(c: Parameters<Parameters<typeof auth.post>[1]>[0], email: string, code: string, audience: 'admin' | 'customer') {
+async function verifyPasswordResetCode(c: any, email: string, code: string, audience: 'admin' | 'customer') {
   const sql = getSql(c.env);
   const rows = audience === 'admin'
     ? await sql`select id from cafe_admins where lower(email) = ${email} and reset_code = ${code} and reset_code_expires > now() limit 1`
@@ -208,7 +208,7 @@ async function verifyPasswordResetCode(c: Parameters<Parameters<typeof auth.post
   return c.json({ message: 'Kod doğrulandı.' });
 }
 
-async function applyPasswordReset(c: Parameters<Parameters<typeof auth.post>[1]>[0], email: string, code: string, newPassword: string, audience: 'admin' | 'customer') {
+async function applyPasswordReset(c: any, email: string, code: string, newPassword: string, audience: 'admin' | 'customer') {
   if (newPassword.length < (audience === 'admin' ? 8 : 6)) {
     throw new HttpError(400, `Şifre en az ${audience === 'admin' ? 8 : 6} karakter olmalıdır.`);
   }
