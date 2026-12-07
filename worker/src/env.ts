@@ -2,6 +2,7 @@ export interface Env {
   DATABASE_URL: string;
   JWT_SECRET: string;
   REALTIME_SECRET: string;
+  RESEND_API_KEY: string;
   CORS_ORIGINS?: string;
   ROOMS: DurableObjectNamespace;
 }
