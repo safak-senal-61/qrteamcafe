@@ -85,7 +85,6 @@ export default function MenuClient({
   initialProducts,
   isDemo = false
 }: MenuClientProps) {
-  console.log('--- MenuClient Component Rendered ---');
   const router = useRouter();
   // We can still access searchParams in client component if needed, but we pass essential ones as props
   

@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import '../globals.css';
 import { Toaster } from 'sonner';
-import Footer from '@/components/footer';
+import ConditionalFooter from '@/components/ConditionalFooter';
 import NetworkStatus from '@/components/NetworkStatus';
 import BackToHomeButton from '@/components/BackToHomeButton';
 import { NextIntlClientProvider } from 'next-intl';
@@ -317,7 +317,7 @@ export default async function LocaleLayout({
           <NetworkStatus />
           <BackToHomeButton />
           {children}
-          <Footer />
+          <ConditionalFooter />
           <Toaster position="top-right" richColors />
         </NextIntlClientProvider>
       </body>

@@ -9,6 +9,7 @@ import {
   GripVertical, 
   Search, 
   Image as ImageIcon,
+  Images,
   Loader2,
   MoreVertical,
   X,
@@ -115,6 +116,10 @@ export default function MenuPage() {
   // Dialog States
   const [isCategoryDialogOpen, setIsCategoryDialogOpen] = useState(false);
   const [isProductDialogOpen, setIsProductDialogOpen] = useState(false);
+  const [isLibraryOpen, setIsLibraryOpen] = useState(false);
+  const [libraryQuery, setLibraryQuery] = useState('');
+  const [libraryItems, setLibraryItems] = useState<{ url: string; name: string }[]>([]);
+  const [libraryLoading, setLibraryLoading] = useState(false);
   
   // Edit States
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
@@ -250,6 +255,46 @@ export default function MenuPage() {
   useEffect(() => {
     setImageResultCount(12);
   }, [imageQuery]);
+
+  // Görsel kütüphanesi: tüm yüklenen görselleri adlarıyla listeler
+  useEffect(() => {
+    if (!isLibraryOpen) return;
+    let cancelled = false;
+
+    const loadLibrary = async () => {
+      setLibraryLoading(true);
+      try {
+        const token = localStorage.getItem('token');
+        const res = await fetch(`${API_URL}/products/gallery-images?q=${encodeURIComponent(libraryQuery.trim())}`, {
+          headers: { 'Authorization': `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (cancelled) return;
+          setLibraryItems(
+            data.map((img: { url: string; filename?: string }) => ({
+              url:
+                img.url.startsWith('http://') || img.url.startsWith('https://')
+                  ? img.url
+                  : `${API_URL}${img.url}`,
+              name: prettifyFileName(img.filename || img.url),
+            }))
+          );
+        }
+      } catch (error) {
+        console.error('Gallery library failed', error);
+        if (!cancelled) setLibraryItems([]);
+      } finally {
+        if (!cancelled) setLibraryLoading(false);
+      }
+    };
+
+    const timer = setTimeout(loadLibrary, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isLibraryOpen, libraryQuery]);
 
   // --- Category Actions ---
 
@@ -904,6 +949,67 @@ export default function MenuPage() {
 
 
 
+      {/* Görsel Kütüphanesi */}
+      <Dialog open={isLibraryOpen} onOpenChange={setIsLibraryOpen}>
+        <DialogContent className="w-[96vw] sm:max-w-3xl max-h-[88vh] flex flex-col p-0 gap-0">
+          <DialogHeader className="border-b px-5 py-4 shrink-0 text-left">
+            <DialogTitle>Görsel Kütüphanesi</DialogTitle>
+            <DialogDescription className="text-xs">
+              Yüklenen tüm görseller. Bir görsele dokunarak ürüne ekleyin.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="border-b px-5 py-3 shrink-0">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={libraryQuery}
+                onChange={(e) => setLibraryQuery(e.target.value)}
+                placeholder="Dosya adına göre ara"
+                className="pl-9"
+              />
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto px-4 py-4">
+            {libraryLoading ? (
+              <div className="flex items-center justify-center py-12">
+                <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+              </div>
+            ) : libraryItems.length > 0 ? (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                {libraryItems.map((item) => (
+                  <button
+                    key={item.url}
+                    type="button"
+                    onClick={() => {
+                      setProductForm({ ...productForm, imageUrl: item.url });
+                      setIsLibraryOpen(false);
+                      toast.success(`Görsel seçildi: ${item.name}`);
+                    }}
+                    className={cn(
+                      "group flex flex-col overflow-hidden rounded-lg border bg-muted/5 text-left transition-colors hover:border-primary/60",
+                      productForm.imageUrl === item.url && "ring-2 ring-primary border-primary"
+                    )}
+                  >
+                    <span className="relative block aspect-square w-full overflow-hidden">
+                      <Image src={getMediaUrl(item.url)} alt={item.name} fill className="object-cover" unoptimized />
+                    </span>
+                    <span className="block px-2 py-1.5 text-[11px] font-medium leading-tight text-foreground/80 line-clamp-2 break-words">
+                      {item.name}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="py-10 text-center text-sm text-muted-foreground">
+                {libraryQuery ? 'Bu isimle görsel bulunamadı.' : 'Kütüphanede henüz görsel yok.'}
+              </p>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
       {/* Category Dialog */}
       <Dialog open={isCategoryDialogOpen} onOpenChange={setIsCategoryDialogOpen}>
         <DialogContent>
@@ -1137,6 +1243,17 @@ export default function MenuPage() {
                       disabled={!productForm.name.trim()}
                     >
                       Ürün Adını Kullan
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => {
+                        setLibraryQuery('');
+                        setIsLibraryOpen(true);
+                      }}
+                    >
+                      <Images className="mr-2 h-4 w-4" />
+                      Görsel Kütüphanesi
                     </Button>
                   </div>
                   {imageCandidates.length > 0 ? (

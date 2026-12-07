@@ -20,7 +20,9 @@ export default function Footer() {
         <div className="qrd-foot__top">
           <div>
             <Link href="/" className="qrd-foot__brand" aria-label="qrders">
-              <Image src="/logo/logo-light.svg" alt="" width={38} height={38} />
+              <span className="qrd-foot__mark">
+                <Image src="/logo/logo.svg" alt="" width={38} height={38} unoptimized />
+              </span>
               <strong>qrders<i>.</i></strong>
             </Link>
             <p className="qrd-foot__desc">{t('description')}</p>

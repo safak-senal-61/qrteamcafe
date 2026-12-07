@@ -21,7 +21,7 @@ export default function PublicHeader() {
     <header className="qrd-topbar">
       <div className="qrd-topbar__in">
         <Link href="/" className="qrd-brand" aria-label="qrders">
-          <Image src="/logo/logo.svg" alt="" width={34} height={34} priority />
+          <Image src="/logo/logo.svg" alt="" width={34} height={34} priority unoptimized />
           <strong>qrders<i>.</i></strong>
         </Link>
 

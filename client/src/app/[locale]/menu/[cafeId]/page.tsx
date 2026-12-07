@@ -1,4 +1,5 @@
 import { API_URL } from '@/lib/api';
+import { DEMO_CAFE_ID, demoCafe, demoCategories, demoProducts } from '@/lib/demo-menu';
 import MenuClient from './MenuClient';
 
 async function getCafe(id: string) {
@@ -59,6 +60,19 @@ export default async function Page({ params, searchParams }: PageProps) {
 
   const tableNumber = typeof table === 'string' ? table : null;
   const isDemo = demo === 'true';
+
+  if (!cafeData && (cafeId === DEMO_CAFE_ID || demo === 'true')) {
+    return (
+      <MenuClient
+        cafeId={DEMO_CAFE_ID}
+        tableNumber={tableNumber}
+        initialCafe={demoCafe}
+        initialCategories={demoCategories}
+        initialProducts={demoProducts}
+        isDemo
+      />
+    );
+  }
 
   if (!cafeData) {
     return (

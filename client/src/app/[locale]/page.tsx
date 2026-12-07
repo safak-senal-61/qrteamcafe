@@ -124,7 +124,7 @@ export default function Home() {
       <LazyMotion features={domAnimation}>
         <header className="qrd-home__header">
           <div className="qrd-home__nav">
-            <Link href="/" className="qrd-home__brand"><Image src="/logo/logo.svg" alt="QrDers" width={42} height={42}/><span>qrders<span>.</span></span></Link>
+            <Link href="/" className="qrd-home__brand"><Image src="/logo/logo.svg" alt="QrDers" width={42} height={42} unoptimized/><span>qrders<span>.</span></span></Link>
             <nav className="qrd-home__links">
               <a href="#cozumler">{t('whyqrders')}</a>
               <a href="#isleyis">{t('notJustMenu')}</a>

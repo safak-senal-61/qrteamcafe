@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { usePathname, useRouter } from '@/navigation';
+import { Link, usePathname, useRouter } from '@/navigation';
+import Image from 'next/image';
 import { Sidebar } from '@/components/admin/Sidebar';
-import { Loader2, Menu } from 'lucide-react';
-import { Sheet, SheetContent, SheetTrigger, SheetTitle } from '@/components/ui/sheet';
-import { Button } from '@/components/ui/button';
+import { Loader2, Menu, X, QrCode } from 'lucide-react';
+import { Sheet, SheetContent, SheetClose, SheetTrigger, SheetTitle } from '@/components/ui/sheet';
 import { PendingOrdersWidget } from '@/components/admin/PendingOrdersWidget';
 import { WaiterCallWidget } from '@/components/admin/WaiterCallWidget';
 import { API_URL, api } from '@/lib/api';
@@ -20,9 +20,19 @@ export default function AdminLayout({
   const router = useRouter();
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [cafeName, setCafeName] = useState('');
   
   const isAuthPage = pathname.includes('/admin/login') || pathname.includes('/admin/register');
   const isSuperAdmin = pathname.startsWith('/admin/super');
+
+  useEffect(() => {
+    try {
+      const cached = localStorage.getItem('cafe_info');
+      if (cached) setCafeName(JSON.parse(cached)?.name || '');
+    } catch {
+      // ignore
+    }
+  }, []);
 
   const applyTheme = useCallback((cafe: { themeConfig?: string; brandColor?: string }) => {
     if (cafe?.themeConfig) {
@@ -201,19 +211,56 @@ export default function AdminLayout({
 
         <main className="flex-1 flex flex-col overflow-hidden">
           {/* Mobile Header */}
-          <header className="md:hidden flex items-center p-4 bg-card border-b">
+          <header className="md:hidden sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border bg-card/95 px-3 backdrop-blur">
             <Sheet open={isMobileOpen} onOpenChange={setIsMobileOpen}>
               <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" className="mr-2">
-                  <Menu className="h-6 w-6" />
-                </Button>
+                <button
+                  type="button"
+                  aria-label="Menüyü aç"
+                  className="grid h-10 w-10 place-items-center rounded-lg text-foreground transition-colors active:bg-secondary"
+                >
+                  <Menu className="h-5 w-5" />
+                </button>
               </SheetTrigger>
-              <SheetContent side="left" className="p-0 w-64">
-                <SheetTitle className="sr-only">Admin Navigation</SheetTitle>
-                <Sidebar />
+              <SheetContent
+                side="left"
+                className="w-[84vw] max-w-[320px] gap-0 border-r border-border p-0 [&>button]:hidden"
+              >
+                <SheetTitle className="sr-only">Yönetim menüsü</SheetTitle>
+                <div className="flex items-center justify-between border-b border-border px-4 py-3">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
+                    Menü
+                  </span>
+                  <SheetClose asChild>
+                    <button
+                      type="button"
+                      aria-label="Menüyü kapat"
+                      className="grid h-8 w-8 place-items-center rounded-md text-muted-foreground transition-colors active:bg-secondary"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </SheetClose>
+                </div>
+                <div className="min-h-0 flex-1">
+                  <Sidebar compact />
+                </div>
               </SheetContent>
             </Sheet>
-            <span className="font-bold text-lg">Cafe Admin</span>
+
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <Image src="/logo/logo.svg" alt="" width={26} height={26} className="h-6 w-6 shrink-0 object-contain" unoptimized />
+              <span className="truncate text-[13px] font-semibold text-foreground">
+                {cafeName || 'Yönetim'}
+              </span>
+            </div>
+
+            <Link
+              href="/admin/tables"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors active:bg-secondary"
+              aria-label="Masalar ve QR"
+            >
+              <QrCode className="h-4.5 w-4.5" />
+            </Link>
           </header>
 
           {/* Content */}

@@ -81,7 +81,7 @@ const menuItems = [
   },
 ];
 
-export function Sidebar() {
+export function Sidebar({ compact = false }: { compact?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   
@@ -253,11 +253,14 @@ export function Sidebar() {
   };
 
   return (
-    <div className="flex flex-col h-full bg-card border-r w-full p-4">
-      <div className="flex flex-col px-6 py-6 mb-2">
+    <div className={cn('flex flex-col h-full bg-card w-full', compact ? 'p-3 border-0' : 'p-4 border-r')}>
+      <div className={cn('flex flex-col mb-2', compact ? 'px-2 py-3' : 'px-6 py-6')}>
         <div className="flex items-center gap-3">
-          <div 
-            className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full border border-border"
+          <div
+            className={cn(
+              'relative shrink-0 overflow-hidden rounded-full border border-border',
+              compact ? 'h-9 w-9' : 'h-10 w-10'
+            )}
             suppressHydrationWarning
           >
             {mounted && cafeData.logoUrl ? (
@@ -274,14 +277,14 @@ export function Sidebar() {
               </div>
             )}
           </div>
-          <span className="font-bold text-xl tracking-tight truncate" suppressHydrationWarning>{cafeData.name}</span>
+          <span className={cn('font-bold tracking-tight truncate', compact ? 'text-base' : 'text-xl')} suppressHydrationWarning>{cafeData.name}</span>
         </div>
-        <div className="pl-[52px] -mt-1">
-            <span className="text-[10px] font-bold text-muted-foreground/70 tracking-wider uppercase whitespace-nowrap">powered by qrders</span>
+        <div className={compact ? 'pl-[46px] -mt-0.5' : 'pl-[52px] -mt-1'}>
+            <span className="text-[9px] font-bold text-muted-foreground/70 tracking-[0.14em] uppercase whitespace-nowrap">powered by qrders</span>
         </div>
       </div>
 
-      <nav className="flex-1 space-y-1 px-4 overflow-y-auto py-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+      <nav className={cn('flex-1 overflow-y-auto py-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]', compact ? 'px-0 space-y-0.5' : 'px-4 space-y-1')}>
         {menuItems.map((item) => {
           const Icon = item.icon;
           const isActive = pathname === item.href;
@@ -291,13 +294,14 @@ export function Sidebar() {
               <Button
                 variant={isActive ? 'default' : 'ghost'}
                 className={cn(
-                  'w-full justify-start h-12 text-base font-medium',
+                  'w-full justify-start font-medium rounded-lg',
+                  compact ? 'h-10 text-[13.5px] px-3' : 'h-12 text-base',
                   isActive
-                    ? 'shadow-md'
-                    : 'text-muted-foreground hover:text-foreground'
+                    ? 'bg-primary text-primary-foreground shadow-none'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-secondary/60'
                 )}
               >
-                <Icon className="mr-3 h-5 w-5" />
+                <Icon className={compact ? 'mr-2.5 h-4 w-4' : 'mr-3 h-5 w-5'} />
                 {item.title}
               </Button>
             </Link>
@@ -305,7 +309,7 @@ export function Sidebar() {
         })}
       </nav>
 
-      <div className="mt-auto pt-4 border-t space-y-2 px-4 pb-6 bg-card">
+      <div className={cn('mt-auto border-t space-y-2 pb-2 bg-card', compact ? 'pt-3 px-1' : 'pt-4 px-4 pb-6')}>
         {getSubscriptionStatus()}
         <ReportIssueDialog />
         <Button
@@ -313,7 +317,7 @@ export function Sidebar() {
           className="w-full justify-start text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/50"
           onClick={handleLogout}
         >
-          <LogOut className="mr-3 h-5 w-5" />
+          <LogOut className={compact ? 'mr-2.5 h-4 w-4' : 'mr-3 h-5 w-5'} />
           Çıkış Yap
         </Button>
       </div>
