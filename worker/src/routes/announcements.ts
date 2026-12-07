@@ -13,10 +13,12 @@ announcements.get('/announcements/active', requireAuth, async (c) => {
 
   const sql = getSql(c.env);
   const rows = (await sql`
-    select id, title, content, type, is_active, target_role, expires_at, created_at, updated_at
+    select id, title, content, type,
+           is_active, "targetRole" as target_role,
+           expires_at, created_at, updated_at
     from announcements
     where is_active = true
-      and (target_role is null or target_role in ('ALL', ${role}))
+      and ("targetRole" is null or "targetRole" in ('ALL', ${role}))
       and (expires_at is null or expires_at > now())
     order by created_at desc
     limit 50
@@ -45,7 +47,7 @@ announcements.post('/announcements', requireAuth, requireCafeAdmin, async (c) =>
 
   const sql = getSql(c.env);
   const rows = (await sql`
-    insert into announcements (title, content, type, target_role, expires_at)
+    insert into announcements (title, content, type, "targetRole", expires_at)
     values (${title}, ${content}, ${type}, ${targetRole}, ${expiresAt})
     returning *
   `) as any[];

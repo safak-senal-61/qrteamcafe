@@ -33,7 +33,7 @@ stats.get('/cafes/:id/dashboard-stats', requireAuth, requireCafeAdmin, async (c)
   const summary = counts[0] ?? {};
 
   const recentOrders = (await sql`
-    select o.id, o.table_id, o.status, o.total_amount, o.created_at, o.payment_status,
+    select o.id, o.table_id, o.status, o.total_amount, o.created_at, o."paymentStatus",
            t.table_number
     from orders o left join tables t on t.id = o.table_id
     where o.cafe_id = ${cafeId}

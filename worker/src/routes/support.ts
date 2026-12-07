@@ -36,8 +36,8 @@ support.post('/issue-reports', requireAuth, requireCafeAdmin, async (c) => {
 
   const sql = getSql(c.env);
   const rows = (await sql`
-    insert into issue_reports (cafe_id, title, description, priority)
-    values (${cafeId}, ${title}, ${description}, ${priority})
+    insert into issue_reports (id, cafe_id, title, description, priority, created_at, updated_at)
+    values (gen_random_uuid()::text, ${cafeId}, ${title}, ${description}, ${priority}, now(), now())
     returning *
   `) as any[];
 
