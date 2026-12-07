@@ -175,175 +175,85 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className="min-h-screen w-full relative flex items-center justify-center overflow-hidden bg-slate-50">
-      
-      {/* Ana İçerik Konteyner */}
-      <div className="relative z-10 w-full max-w-6xl grid lg:grid-cols-2 gap-8 lg:gap-16 p-6 items-center">
-        
-        {/* Sol Taraf - Marka ve Sloganlar */}
-        <div className="hidden lg:flex flex-col text-slate-900 space-y-8">
-          <div className="flex items-center gap-3">
-            <div className="bg-amber-100 p-3 rounded-xl border border-amber-200">
-              <Image src="/logo/logo.svg" alt="QrDers Logo" width={80} height={80} className="h-20 w-20" />
-            </div>
-            <span className="text-4xl font-bold tracking-tight text-slate-900">qrders</span>
-          </div>
+    <main className="qrd-login min-h-screen w-full relative overflow-hidden">
+      <div className="qrd-login__grain" aria-hidden="true" />
+      <div className="qrd-login__topbar">
+        <Link href="/" className="qrd-login__brand">
+          <Image src="/logo/logo.svg" alt="QrDers" width={42} height={42} />
+          <span>qrders<span className="qrd-login__brand-dot">.</span></span>
+        </Link>
+        <span className="qrd-login__topnote">İŞLETME YÖNETİMİ <span> / </span> GÜVENLİ GİRİŞ</span>
+      </div>
 
-          <div className="space-y-6">
-            <h1 className="text-5xl font-bold leading-tight tracking-tight text-slate-900">
-              Yönetim parmaklarınızın ucunda.
-            </h1>
-            <p className="text-xl text-slate-600 leading-relaxed max-w-lg">
-              Sipariş takibi, stok yönetimi ve detaylı raporlar ile işletmenizi bir üst seviyeye taşıyın.
-            </p>
+      <div className="qrd-login__layout">
+        <section className="qrd-login__story">
+          <div className="qrd-login__eyebrow"><span className="qrd-login__eyebrow-line" /> MASANIN ARKASINDAKİ GÜÇ</div>
+          <h1>İşletmenizin<br /><em>ritmini</em> yönetin.</h1>
+          <p className="qrd-login__intro">Siparişten mutfağa, masadan kasaya. Günün akışını tek bir yerden takip edin.</p>
+          <div className="qrd-login__manifesto">
+            <div className="qrd-login__manifesto-number">01</div>
+            <div><strong>Her şey yerli yerinde.</strong><span>Ekibiniz, masalarınız ve siparişleriniz aynı akışta.</span></div>
           </div>
-
-          <div className="grid grid-cols-2 gap-6 pt-4">
-            <div className="space-y-2">
-              <div className="bg-amber-100 w-10 h-10 rounded-lg flex items-center justify-center mb-3 text-amber-600">
-                <Loader2 className="w-5 h-5" />
-              </div>
-              <h3 className="font-semibold text-lg text-slate-900">Hızlı İşlem</h3>
-              <p className="text-slate-500 text-sm">Saniyeler içinde sipariş alın ve yönetin.</p>
-            </div>
-            <div className="space-y-2">
-              <div className="bg-amber-100 w-10 h-10 rounded-lg flex items-center justify-center mb-3 text-amber-600">
-                <Lock className="w-5 h-5" />
-              </div>
-              <h3 className="font-semibold text-lg text-slate-900">Güvenli Altyapı</h3>
-              <p className="text-slate-500 text-sm">Verileriniz uçtan uca şifreleme ile güvende.</p>
-            </div>
+          <div className="qrd-login__manifesto">
+            <div className="qrd-login__manifesto-number">02</div>
+            <div><strong>Kararlar veriye dayanır.</strong><span>Günün temposunu ve işletmenizin performansını görün.</span></div>
           </div>
-        </div>
+          <div className="qrd-login__story-foot"><span>QRDERS / OPERASYON PANELİ</span><span>01 — 02</span></div>
+        </section>
 
-        {/* Sağ Taraf - Giriş Formu Kartı */}
-        <div className="w-full flex justify-center lg:justify-end">
+        <section className="qrd-login__form-side">
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5 }}
-            className="w-full max-w-[440px] bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden"
+            transition={{ duration: 0.45, ease: "easeOut" }}
+            className="qrd-login__form-wrap"
           >
-            <div className="p-8 md:p-10 space-y-8">
-              <div className="text-center space-y-2">
-                <div className="mx-auto bg-amber-100 text-amber-600 p-3 rounded-2xl w-fit mb-6 lg:hidden border border-amber-200">
-                  <Image src="/logo/logo.svg" alt="QrDers Logo" width={48} height={48} className="h-12 w-12" />
-                </div>
-                <h2 className="text-3xl font-bold tracking-tight text-slate-900">
-                  {is2FARequired ? t('2fa.title') : t('login.title')}
-                </h2>
-                <p className="text-slate-500">
-                  {is2FARequired 
-                    ? t('2fa.desc')
-                    : t('login.desc')
-                  }
-                </p>
-              </div>
-
-              <form onSubmit={handleSubmit} className="space-y-6">
-                {is2FARequired ? (
-                  <div className="space-y-2">
-                    <Label htmlFor="twoFactorCode" className="text-slate-900">{t('common.verificationCode')}</Label>
-                    <div className="relative">
-                      <KeyRound className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
-                      <Input
-                        id="twoFactorCode"
-                        value={twoFactorCode}
-                        onChange={(e) => setTwoFactorCode(e.target.value)}
-                        placeholder="123456"
-                        className="pl-10 tracking-widest text-lg text-center font-mono h-11 bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-amber-500 transition-colors"
-                        maxLength={6}
-                        autoFocus
-                        required
-                      />
-                    </div>
-                    <Button 
-                      type="button" 
-                      variant="ghost" 
-                      className="w-full text-xs text-slate-500 hover:text-slate-900 hover:bg-slate-100"
-                      onClick={() => {
-                        setIs2FARequired(false);
-                        setTwoFactorCode('');
-                      }}
-                    >
-                      {t('common.back')}
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="email" className="text-slate-900">{t('common.email')}</Label>
-                      <div className="relative">
-                        <Mail className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
-                        <Input
-                          id="email"
-                          value={formData.email}
-                          onChange={handleChange}
-                          placeholder="ornek@cafe.com"
-                          type="email"
-                          className="pl-10 h-11 bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-amber-500 transition-colors"
-                          required
-                        />
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <Label htmlFor="password" className="text-slate-900">{t('common.password')}</Label>
-                        <Button
-                          type="button"
-                          variant="link"
-                          className="px-0 font-normal text-xs text-amber-600 h-auto hover:text-amber-700 hover:no-underline"
-                          onClick={() => {
-                            setForgotPasswordStep(1);
-                            setIsForgotPasswordOpen(true);
-                          }}
-                        >
-                          {t('forgotPassword.link')}
-                        </Button>
-                      </div>
-                      <div className="relative">
-                        <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
-                        <Input
-                          id="password"
-                          value={formData.password}
-                          onChange={handleChange}
-                          type="password"
-                          placeholder="••••••••"
-                          className="pl-10 h-11 bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-amber-500 transition-colors"
-                          required
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <Button
-                  type="submit"
-                  className="w-full h-12 font-bold text-lg bg-amber-600 hover:bg-amber-700 text-white shadow-lg shadow-amber-500/20 transition-all"
-                  disabled={isLoading}
-                >
-                  {isLoading ? (
-                    <>
-                      <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                      {t('login.loggingIn')}
-                    </>
-                  ) : (
-                    <>
-                      {is2FARequired ? t('common.verifyAndLogin') : t('login.submit')} <ArrowRight className="ml-2 h-5 w-5" />
-                    </>
-                  )}
-                </Button>
-              </form>
-
-              <div className="text-center text-sm text-slate-500 pb-2">
-                {t('login.noAccount')}{' '}
-                <Link href="/admin/register" className="font-bold text-amber-600 hover:text-amber-700 hover:underline">
-                  {t('login.registerLink')}
-                </Link>
-              </div>
+            <div className="qrd-login__form-heading">
+              <span className="qrd-login__form-kicker">{is2FARequired ? "EK GÜVENLİK KONTROLÜ" : "HOŞ GELDİNİZ"}</span>
+              <h2>{is2FARequired ? t('2fa.title') : t('login.title')}</h2>
+              <p>{is2FARequired ? t('2fa.desc') : t('login.desc')}</p>
             </div>
+
+            <form onSubmit={handleSubmit} className="qrd-login__fields">
+              {is2FARequired ? (
+                <div className="space-y-3">
+                  <Label htmlFor="twoFactorCode">{t('common.verificationCode')}</Label>
+                  <div className="qrd-login__input-shell">
+                    <KeyRound aria-hidden="true" />
+                    <Input id="twoFactorCode" value={twoFactorCode} onChange={(e) => setTwoFactorCode(e.target.value)} placeholder="123456" maxLength={6} autoFocus required className="qrd-login__input" />
+                  </div>
+                  <Button type="button" variant="ghost" className="qrd-login__back" onClick={() => { setIs2FARequired(false); setTwoFactorCode(''); }}>{t('common.back')}</Button>
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-3">
+                    <Label htmlFor="email">{t('common.email')}</Label>
+                    <div className="qrd-login__input-shell">
+                      <Mail aria-hidden="true" />
+                      <Input id="email" value={formData.email} onChange={handleChange} placeholder="ornek@isletme.com" type="email" required className="qrd-login__input" />
+                    </div>
+                  </div>
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <Label htmlFor="password">{t('common.password')}</Label>
+                      <button type="button" className="qrd-login__forgot" onClick={() => { setForgotPasswordStep(1); setIsForgotPasswordOpen(true); }}>{t('forgotPassword.link')}</button>
+                    </div>
+                    <div className="qrd-login__input-shell">
+                      <Lock aria-hidden="true" />
+                      <Input id="password" value={formData.password} onChange={handleChange} type="password" placeholder="••••••••" required className="qrd-login__input" />
+                    </div>
+                  </div>
+                </>
+              )}
+              <Button type="submit" className="qrd-login__submit" disabled={isLoading}>
+                {isLoading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{t('login.loggingIn')}</> : <>{is2FARequired ? t('common.verifyAndLogin') : t('login.submit')} <ArrowRight className="ml-auto h-4 w-4" /></>}
+              </Button>
+            </form>
+
+            <div className="qrd-login__register">{t('login.noAccount')} <Link href="/admin/register">{t('login.registerLink')}</Link></div>
+            <div className="qrd-login__secure"><Lock className="h-3.5 w-3.5" /> GÜVENLİ OTURUM <span>•</span> QRDERS</div>
           </motion.div>
-        </div>
+        </section>
       </div>
 
       <Dialog open={isForgotPasswordOpen} onOpenChange={setIsForgotPasswordOpen}>
@@ -357,74 +267,13 @@ export default function AdminLoginPage() {
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleForgotPassword} className="space-y-4">
-            {forgotPasswordStep === 1 && (
-              <div className="space-y-2">
-                <Label htmlFor="resetEmail">{t('common.email')}</Label>
-                <Input
-                  id="resetEmail"
-                  type="email"
-                  value={resetEmail}
-                  onChange={(e) => setResetEmail(e.target.value)}
-                  placeholder="ornek@cafe.com"
-                  className="focus-visible:ring-amber-500"
-                  required
-                />
-              </div>
-            )}
-            {forgotPasswordStep === 2 && (
-              <div className="space-y-2">
-                <Label htmlFor="resetCode">{t('common.verificationCode')}</Label>
-                <div className="relative">
-                  <KeyRound className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    id="resetCode"
-                    value={resetCode}
-                    onChange={(e) => setResetCode(e.target.value)}
-                    placeholder="123456"
-                    className="pl-10 tracking-widest text-lg focus-visible:ring-amber-500"
-                    maxLength={6}
-                    required
-                  />
-                </div>
-              </div>
-            )}
-            {forgotPasswordStep === 3 && (
-              <div className="space-y-2">
-                <Label htmlFor="newPassword">{t('forgotPassword.newPassword')}</Label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    id="newPassword"
-                    type="password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="pl-10 focus-visible:ring-amber-500"
-                    required
-                    minLength={6}
-                  />
-                </div>
-              </div>
-            )}
-            <DialogFooterUI>
-              <Button type="submit" disabled={isResetLoading} className="bg-amber-600 hover:bg-amber-700 text-white">
-                {isResetLoading ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    {t('common.verifying')}
-                  </>
-                ) : (
-                  <>
-                    {forgotPasswordStep === 1 && t('forgotPassword.sendCode')}
-                    {forgotPasswordStep === 2 && t('common.verify')}
-                    {forgotPasswordStep === 3 && t('forgotPassword.updatePassword')}
-                  </>
-                )}
-              </Button>
-            </DialogFooterUI>
+            {forgotPasswordStep === 1 && <div className="space-y-2"><Label htmlFor="resetEmail">{t('common.email')}</Label><Input id="resetEmail" type="email" value={resetEmail} onChange={(e) => setResetEmail(e.target.value)} placeholder="ornek@isletme.com" required /></div>}
+            {forgotPasswordStep === 2 && <div className="space-y-2"><Label htmlFor="resetCode">{t('common.verificationCode')}</Label><Input id="resetCode" value={resetCode} onChange={(e) => setResetCode(e.target.value)} placeholder="123456" maxLength={6} required /></div>}
+            {forgotPasswordStep === 3 && <div className="space-y-2"><Label htmlFor="newPassword">{t('forgotPassword.newPassword')}</Label><Input id="newPassword" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="••••••••" required minLength={6} /></div>}
+            <DialogFooterUI><Button type="submit" disabled={isResetLoading} className="bg-amber-700 hover:bg-amber-800 text-white">{isResetLoading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{t('common.verifying')}</> : <>{forgotPasswordStep === 1 && t('forgotPassword.sendCode')}{forgotPasswordStep === 2 && t('common.verify')}{forgotPasswordStep === 3 && t('forgotPassword.updatePassword')}</>}</Button></DialogFooterUI>
           </form>
         </DialogContent>
       </Dialog>
-    </div>
+    </main>
   );
 }
