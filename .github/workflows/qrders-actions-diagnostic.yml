@@ -1,0 +1,22 @@
+name: QRDers Actions startup diagnostic
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - ".github/workflows/qrders-actions-diagnostic.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm Actions runner startup
+        run: |
+          echo "GitHub Actions runner started successfully."
+          echo "Repository: ${GITHUB_REPOSITORY}"
+          echo "Commit: ${GITHUB_SHA}"
