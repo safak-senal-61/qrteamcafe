@@ -20,3 +20,4 @@ jobs:
           echo "GitHub Actions runner started successfully."
           echo "Repository: ${GITHUB_REPOSITORY}"
           echo "Commit: ${GITHUB_SHA}"
+          echo "Diagnostic workflow definition is registered."
