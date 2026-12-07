@@ -38,6 +38,24 @@ Run a production-runtime preview:
 npm run preview
 ```
 
+## Automated preview from GitHub Actions
+
+The pull-request workflow can deploy an isolated preview to the Worker’s
+`workers.dev` address without touching the production domain.
+
+In GitHub repository **Settings → Secrets and variables → Actions**:
+
+- Add repository secret `CLOUDFLARE_API_TOKEN` with permission to edit Workers
+  Scripts in the intended Cloudflare account.
+- Add repository variable `CLOUDFLARE_PREVIEW_DEPLOY` with value `true`.
+
+The workflow uses the account ID already configured in the workflow and deploys
+only the `qrders-web` Worker. It does not attach `qrders.com.tr` or change DNS.
+After the workflow succeeds, find the `qrders-web.<workers-dev-subdomain>.workers.dev`
+URL in the deployment output or Cloudflare Workers dashboard.
+
+If you prefer a manual preview, continue with the commands below.
+
 ## Deploy
 
 1. Log in once: `npx wrangler login`.
