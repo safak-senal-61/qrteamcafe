@@ -61,6 +61,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: "380e22072cf91cada3d6ab1c431a1f83"
         run: npx opennextjs-cloudflare deploy
 
+  # API Worker auth and password-reset routes are validated before production deployment.
   api-worker-check:
     runs-on: ubuntu-latest
     defaults:
