@@ -1,4 +1,5 @@
 import createNextIntlPlugin from 'next-intl/plugin';
+import { initOpenNextCloudflareForDev } from '@opennextjs/cloudflare';
 
 const withNextIntl = createNextIntlPlugin();
 
@@ -51,5 +52,7 @@ const nextConfig = {
     ];
   },
 };
+
+initOpenNextCloudflareForDev();
 
 export default withNextIntl(nextConfig);
