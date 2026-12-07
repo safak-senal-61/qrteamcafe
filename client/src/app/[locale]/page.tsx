@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Link } from '@/navigation';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTrigger, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { QrCode, Utensils, Smartphone, CheckCircle2, Zap, LayoutDashboard, Users, BarChart3, Clock, Globe, Wallet, ChevronRight, Menu } from 'lucide-react';
+import { QrCode, Utensils, Smartphone, CheckCircle2, Zap, LayoutDashboard, Users, BarChart3, Clock, Globe, Wallet, ChevronRight, Menu, ArrowRight } from 'lucide-react';
 import { LazyMotion, domAnimation, m, Variants } from 'framer-motion';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
