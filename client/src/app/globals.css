@@ -250,7 +250,7 @@
   font-size:14.5px; color:var(--qa-ink); font-family:inherit;
 }
 .qrd-field__wrap input::placeholder { color:#a4a89d; }
-.qrd-auth__hint { margin:8px 0 0; color:#7a8175; font-size:11px; line-height:1.5; }
+.qrd-auth__hint { margin:8px 0 0; color:#5f675c; font-size:11px; line-height:1.5; }
 
 .qrd-auth__submit {
   display:flex; align-items:center; justify-content:center; gap:10px;
@@ -273,7 +273,7 @@
 .qrd-auth__switch a:hover { color:var(--qa-copper); border-bottom-color:currentColor; }
 
 .qrd-auth__steps { display:flex; gap:20px; margin:0 0 26px; padding:0; list-style:none; flex-wrap:wrap; }
-.qrd-auth__steps li { display:flex; align-items:baseline; gap:7px; font-size:9.5px; font-weight:800; letter-spacing:1.6px; text-transform:uppercase; color:#9aa093; }
+.qrd-auth__steps li { display:flex; align-items:baseline; gap:7px; font-size:9.5px; font-weight:800; letter-spacing:1.6px; text-transform:uppercase; color:#717869; }
 .qrd-auth__steps li b { font-family:Georgia,serif; font-size:13px; font-weight:400; letter-spacing:0; }
 .qrd-auth__steps li.is-active { color:var(--qa-ink); }
 .qrd-auth__steps li.is-active b { color:var(--qa-copper); }
@@ -283,11 +283,11 @@
 .qrd-auth__upload-box { position:relative; display:grid; place-items:center; width:56px; height:56px; flex:none; overflow:hidden; background:#eae6db; border:1px solid var(--qa-line); color:#7a8175; cursor:pointer; }
 .qrd-auth__upload-box:hover { border-color:var(--qa-copper); color:var(--qa-copper); }
 
-.qrd-auth__foot { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:18px clamp(20px,5vw,44px) clamp(20px,4vw,30px); color:#8b9186; font-size:9.5px; font-weight:700; letter-spacing:1.6px; text-transform:uppercase; }
+.qrd-auth__foot { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:18px clamp(20px,5vw,44px) clamp(20px,4vw,30px); color:#666e60; font-size:9.5px; font-weight:700; letter-spacing:1.6px; text-transform:uppercase; }
 @media (max-width:520px) {
   .qrd-auth__grid { grid-template-columns:1fr; }
   .qrd-auth__leave { font-size:10.5px; }
-  .qrd-auth__foot { font-size:8.5px; letter-spacing:1.2px; }
+  .qrd-auth__foot { font-size:9.5px; letter-spacing:1.2px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .qrd-auth *, .qrd-auth *::before, .qrd-auth *::after { animation-duration:.01ms !important; transition-duration:.01ms !important; }
