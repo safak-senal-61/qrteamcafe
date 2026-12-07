@@ -211,3 +211,84 @@
   .flex { display: flex !important; }
   .justify-between { justify-content: space-between !important; }
 }
+
+ 
+/* QRDers editorial identity — warm paper, deep ink and restrained copper */
+.qrd-login {
+  --qrd-ink: #202a24;
+  --qrd-paper: #f3f0e8;
+  --qrd-copper: #b45f3d;
+  --qrd-muted: #777b70;
+  background: var(--qrd-paper);
+  color: var(--qrd-ink);
+  font-family: Arial, Helvetica, sans-serif;
+}
+.qrd-login__grain {
+  position: absolute; inset: 0; pointer-events: none; opacity: .17;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.92' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.16'/%3E%3C/svg%3E");
+}
+.qrd-login__topbar {
+  position: relative; z-index: 2; height: 84px; display:flex; align-items:center; justify-content:space-between;
+  padding: 0 clamp(22px, 5vw, 76px); border-bottom: 1px solid rgba(32,42,36,.14);
+}
+.qrd-login__brand { display:flex; align-items:center; gap:11px; color:var(--qrd-ink); text-decoration:none; font-size:25px; font-weight:800; letter-spacing:-1.5px; }
+.qrd-login__brand img { width:36px; height:36px; object-fit:contain; }
+.qrd-login__brand-dot { color:var(--qrd-copper); }
+.qrd-login__topnote { color:#74796e; font-size:10px; letter-spacing:2px; font-weight:700; }
+.qrd-login__topnote span { padding:0 8px; color:var(--qrd-copper); }
+.qrd-login__layout { position:relative; z-index:1; min-height:calc(100vh - 84px); display:grid; grid-template-columns:minmax(0,1.1fr) minmax(390px,.9fr); max-width:1440px; margin:0 auto; padding:clamp(40px,7vh,92px) clamp(22px,7vw,110px); gap:clamp(44px,8vw,140px); align-items:center; }
+.qrd-login__story { min-width:0; max-width:620px; }
+.qrd-login__eyebrow,.qrd-login__form-kicker { display:flex; align-items:center; gap:12px; color:var(--qrd-copper); font-size:10px; font-weight:800; letter-spacing:2.6px; }
+.qrd-login__eyebrow-line { width:32px; height:1px; background:var(--qrd-copper); }
+.qrd-login__story h1 { margin:32px 0 24px; font-family:Georgia,'Times New Roman',serif; font-size:clamp(56px,7vw,100px); font-weight:400; letter-spacing:-5px; line-height:.98; }
+.qrd-login__story h1 em { color:var(--qrd-copper); font-weight:400; }
+.qrd-login__intro { max-width:470px; color:#697168; font-size:17px; line-height:1.8; }
+.qrd-login__manifesto { display:flex; gap:20px; align-items:flex-start; max-width:460px; padding:23px 0; border-top:1px solid rgba(32,42,36,.15); }
+.qrd-login__manifesto:first-of-type { margin-top:44px; }
+.qrd-login__manifesto-number { color:var(--qrd-copper); font-family:Georgia,serif; font-size:23px; }
+.qrd-login__manifesto strong,.qrd-login__manifesto span { display:block; }
+.qrd-login__manifesto strong { font-size:14px; font-weight:700; margin-bottom:5px; }
+.qrd-login__manifesto span { color:#7a7d73; font-size:13px; line-height:1.6; }
+.qrd-login__story-foot { max-width:460px; margin-top:26px; display:flex; justify-content:space-between; color:#96978e; font-size:9px; letter-spacing:1.8px; }
+.qrd-login__form-side { display:flex; justify-content:flex-end; }
+.qrd-login__form-wrap { width:100%; max-width:430px; padding:clamp(26px,4vw,48px); background:#fbfaf6; border:1px solid rgba(32,42,36,.15); box-shadow:14px 14px 0 rgba(32,42,36,.07); }
+.qrd-login__form-heading { margin-bottom:36px; }
+.qrd-login__form-heading h2 { margin:16px 0 8px; font-family:Georgia,'Times New Roman',serif; font-size:38px; font-weight:400; letter-spacing:-1.3px; }
+.qrd-login__form-heading p { color:#777b70; font-size:13px; line-height:1.7; }
+.qrd-login__fields { display:flex; flex-direction:column; gap:24px; }
+.qrd-login__fields label { color:#3e473f; font-size:11px; font-weight:800; letter-spacing:.8px; }
+.qrd-login__input-shell { position:relative; }
+.qrd-login__input-shell > svg { position:absolute; z-index:1; left:15px; top:50%; transform:translateY(-50%); width:16px; height:16px; color:#92958a; }
+.qrd-login__input { height:52px !important; padding-left:44px !important; border:1px solid #deded4 !important; border-radius:2px !important; background:#fff !important; color:var(--qrd-ink) !important; box-shadow:none !important; font-size:14px !important; }
+.qrd-login__input:focus { border-color:var(--qrd-copper) !important; outline:2px solid rgba(180,95,61,.12) !important; }
+.qrd-login__forgot { color:var(--qrd-copper); font-size:11px; font-weight:700; }
+.qrd-login__forgot:hover { text-decoration:underline; }
+.qrd-login__submit { display:flex !important; align-items:center; width:100%; height:54px !important; margin-top:6px; padding:0 18px !important; border-radius:2px !important; background:var(--qrd-ink) !important; color:#fff !important; font-size:13px !important; font-weight:700 !important; letter-spacing:.5px; box-shadow:none !important; }
+.qrd-login__submit:hover { background:var(--qrd-copper) !important; }
+.qrd-login__register { margin-top:28px; padding-top:22px; border-top:1px solid #e5e3da; color:#777b70; text-align:center; font-size:12px; }
+.qrd-login__register a { margin-left:5px; color:var(--qrd-copper); font-weight:800; }
+.qrd-login__secure { display:flex; justify-content:center; align-items:center; gap:8px; margin-top:32px; color:#9b9c92; font-size:9px; font-weight:700; letter-spacing:1.7px; }
+.qrd-login__secure svg { color:var(--qrd-copper); }
+.qrd-login__secure span { color:var(--qrd-copper); }
+.qrd-login__back { color:#777b70 !important; }
+@media (max-width: 900px) {
+  .qrd-login__layout { grid-template-columns:1fr; max-width:620px; gap:42px; padding-top:52px; }
+  .qrd-login__story { max-width:none; }
+  .qrd-login__story h1 { font-size:clamp(52px,12vw,78px); }
+  .qrd-login__manifesto,.qrd-login__story-foot { max-width:none; }
+  .qrd-login__form-side { justify-content:stretch; }
+  .qrd-login__form-wrap { max-width:none; }
+}
+@media (max-width: 520px) {
+  .qrd-login__topbar { height:70px; }
+  .qrd-login__topnote { font-size:8px; letter-spacing:1px; }
+  .qrd-login__layout { min-height:calc(100vh - 70px); padding:38px 18px 50px; }
+  .qrd-login__story h1 { letter-spacing:-2.5px; }
+  .qrd-login__intro { font-size:15px; }
+  .qrd-login__manifesto:first-of-type { margin-top:28px; }
+  .qrd-login__form-wrap { padding:26px 21px; }
+  .qrd-login__form-heading h2 { font-size:33px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qrd-login *, .qrd-login *::before, .qrd-login *::after { animation-duration:.01ms !important; transition-duration:.01ms !important; }
+}
