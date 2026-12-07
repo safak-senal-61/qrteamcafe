@@ -85,6 +85,25 @@ interface Product {
   recommendations?: { id: string }[];
 }
 
+function prettifyFileName(raw: string): string {
+  const base = decodeURIComponent(raw.split('?')[0].split('/').pop() || raw);
+  const withoutExt = base.replace(/\.[a-zA-Z0-9]{2,5}$/, '');
+  const words = withoutExt
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(' ')
+    .filter(Boolean);
+  if (words.length === 0) return 'Görsel';
+  return words
+    .map((word) => {
+      const lower = word.toLocaleLowerCase('tr-TR');
+      const first = lower.charAt(0).toLocaleUpperCase('tr-TR');
+      return first + lower.slice(1);
+    })
+    .join(' ');
+}
+
 export default function MenuPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]); // All products
@@ -119,7 +138,7 @@ export default function MenuPage() {
   const [uploading, setUploading] = useState(false);
   const [imageSearch, setImageSearch] = useState('');
   const [imageResultCount, setImageResultCount] = useState(12);
-  const [imageCandidates, setImageCandidates] = useState<string[]>([]);
+  const [imageCandidates, setImageCandidates] = useState<{ url: string; name: string }[]>([]);
 
   const fetchData = useCallback(async () => {
     try {
@@ -206,13 +225,14 @@ export default function MenuPage() {
           const data = await res.json();
           // Backend returns relative URLs like /uploads/filename.jpg or absolute S3 URLs
           // We need to prepend API_URL only for relative paths
-          const fullUrls = data.map((img: { url: string }) => {
-            if (img.url.startsWith('http://') || img.url.startsWith('https://')) {
-              return img.url;
-            }
-            return `${API_URL}${img.url}`;
+          const candidates = data.map((img: { url: string; filename?: string }) => {
+            const fullUrl =
+              img.url.startsWith('http://') || img.url.startsWith('https://')
+                ? img.url
+                : `${API_URL}${img.url}`;
+            return { url: fullUrl, name: prettifyFileName(img.filename || img.url) };
           });
-          setImageCandidates(fullUrls);
+          setImageCandidates(candidates);
         }
       } catch (error) {
         console.error('Failed to fetch gallery images', error);
@@ -1121,24 +1141,35 @@ export default function MenuPage() {
                   </div>
                   {imageCandidates.length > 0 ? (
                     <>
-                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                        {imageCandidates.slice(0, imageResultCount).map((url) => (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                        {imageCandidates.slice(0, imageResultCount).map((candidate) => (
                           <button
-                            key={url}
+                            key={candidate.url}
                             type="button"
-                            onClick={() => setProductForm({ ...productForm, imageUrl: url })}
+                            title={candidate.name}
+                            onClick={() => setProductForm({ ...productForm, imageUrl: candidate.url })}
                             className={cn(
-                              "relative aspect-square rounded-lg overflow-hidden border bg-muted/5 hover:border-primary/50 transition-colors",
-                              productForm.imageUrl === url && "ring-2 ring-primary border-primary"
+                              "group flex flex-col overflow-hidden rounded-lg border bg-muted/5 text-left transition-colors hover:border-primary/50",
+                              productForm.imageUrl === candidate.url && "ring-2 ring-primary border-primary"
                             )}
                           >
-                            <Image
-                              src={getMediaUrl(url)}
-                              alt="Önerilen görsel"
-                              fill
-                              className="object-cover"
-                              unoptimized
-                            />
+                            <span className="relative block aspect-square w-full overflow-hidden">
+                              <Image
+                                src={getMediaUrl(candidate.url)}
+                                alt={candidate.name}
+                                fill
+                                className="object-cover"
+                                unoptimized
+                              />
+                              {productForm.imageUrl === candidate.url && (
+                                <span className="absolute right-1.5 top-1.5 rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
+                                  Seçili
+                                </span>
+                              )}
+                            </span>
+                            <span className="block px-2 py-1.5 text-[11px] font-medium leading-tight text-foreground/80 line-clamp-2 break-words">
+                              {candidate.name}
+                            </span>
                           </button>
                         ))}
                       </div>

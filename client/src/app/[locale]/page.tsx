@@ -132,9 +132,9 @@ export default function Home() {
             <div className="qrd-home__actions">
               <LanguageSwitcher />
               <Link href="/admin/login" className="qrd-home__login">{t('login')}</Link>
-              <Link href="/menu/2ea6acce-7d77-4a0b-910f-56a05666d89d" className="qrd-home__demo">{t('demo')} <ChevronRight size={15}/></Link>
+              <Link href="/menu/demo-cafe?demo=true" className="qrd-home__demo">{t('demo')} <ChevronRight size={15}/></Link>
             </div>
-            <div className="qrd-home__mobile"><Sheet><SheetTrigger asChild><Button variant="outline" size="icon" aria-label={t('menu')}><Menu/></Button></SheetTrigger><SheetContent side="right"><SheetHeader><SheetTitle>qrders.</SheetTitle></SheetHeader><div className="flex flex-col gap-5 pt-8"><LanguageSwitcher/><Link href="/admin/login">{t('login')}</Link><Link href="/menu/2ea6acce-7d77-4a0b-910f-56a05666d89d">{t('demo')}</Link></div></SheetContent></Sheet></div>
+            <div className="qrd-home__mobile"><Sheet><SheetTrigger asChild><Button variant="outline" size="icon" aria-label={t('menu')}><Menu/></Button></SheetTrigger><SheetContent side="right"><SheetHeader><SheetTitle>qrders.</SheetTitle></SheetHeader><div className="flex flex-col gap-5 pt-8"><LanguageSwitcher/><Link href="/admin/login">{t('login')}</Link><Link href="/menu/demo-cafe?demo=true">{t('demo')}</Link></div></SheetContent></Sheet></div>
           </div>
         </header>
 
@@ -146,20 +146,19 @@ export default function Home() {
               <p>{t('subtitle')}</p>
               <div className="qrd-home__hero-actions">
                 <Link href="/admin/login" className="qrd-home__primary">{t('getStarted')} <ArrowRight size={17}/></Link>
-                <Link href="/menu/2ea6acce-7d77-4a0b-910f-56a05666d89d" className="qrd-home__text-link">{t('demo')} <ChevronRight size={16}/></Link>
+                <Link href="/menu/demo-cafe?demo=true" className="qrd-home__text-link">{t('demo')} <ChevronRight size={16}/></Link>
               </div>
               <div className="qrd-home__hero-note"><span>01</span> QRDERS / HOSPITALITY OPERATIONS</div>
             </div>
-            <div className="qrd-home__visual" aria-label="QRDers operasyon arayüzü önizlemesi">
-              <div className="qrd-home__visual-top"><span>OPERASYON MERKEZİ</span><span className="qrd-home__live"><i/> LIVE VIEW</span></div>
-              <div className="qrd-home__visual-title">Günün akışı<span>İşletme kontrol paneli</span></div>
-              <div className="qrd-home__visual-grid">
-                <div className="qrd-home__visual-stat"><small>MASA DÜZENİ</small><strong>01—24</strong><span>Tek ekranda takip</span></div>
-                <div className="qrd-home__visual-stat qrd-home__visual-stat--accent"><small>SİPARİŞ AKIŞI</small><strong>Canlı</strong><span>Mutfağa anında iletim</span></div>
-              </div>
-              <div className="qrd-home__visual-flow"><div><b>01</b><span>QR menü</span><i/></div><div><b>02</b><span>Sipariş</span><i/></div><div><b>03</b><span>Mutfak</span><i/></div><div><b>04</b><span>Servis</span></div></div>
-              <div className="qrd-home__visual-bottom"><QrCode size={19}/><span>Menüden servise, tek bir düzen.</span></div>
-            </div>
+            <figure className="qrd-home__visual qrd-home__visual--photo">
+              <Image src="/images/hero-table.jpg" alt="Kafe masasında QR kodlu masa kartı, Türk kahvesi ve su" fill sizes="(max-width:900px) 92vw, 42vw" priority className="qrd-home__visual-img"/>
+              <figcaption className="qrd-home__photo-card">
+                <small>SİPARİŞ AKIŞI</small>
+                <strong>Canlı</strong>
+                <span>Mutfaktan servise, tek ekranda</span>
+              </figcaption>
+              <div className="qrd-home__visual-bottom"><QrCode size={17}/><span>Masa 12 · Menü 3 saniyede açıldı</span></div>
+            </figure>
           </section>
 
           <section className="qrd-home__benefits">
@@ -176,7 +175,14 @@ export default function Home() {
 
           <section id="isleyis" className="qrd-home__operation">
             <div className="qrd-home__operation-copy"><div className="qrd-home__eyebrow"><span/> SADECE QR MENÜ DEĞİL</div><h2>{t('notJustMenu')} <em>{t('fullOperation')}</em></h2><p>{t('operationDesc')}</p><ul>{[t('showcaseList.liveTracking'),t('showcaseList.kds'),t('showcaseList.waiterCall'),t('showcaseList.multiLang')].map((item,i)=><li key={i}><span>0{i+1}</span>{item}</li>)}</ul><button type="button" className="qrd-home__gallery-link" onClick={()=>setIsGalleryOpen(true)}>{t('discoverFeatures')} <ArrowRight size={16}/></button></div>
-            <div className="qrd-home__operation-art"><div className="qrd-home__art-label">01 / WORKFLOW</div><div className="qrd-home__art-big">Masa.<br/><em>Mutfak.</em><br/>Servis.</div><div className="qrd-home__art-stamp">QR<br/>DERS</div><div className="qrd-home__art-footer">BİRLEŞİK İŞLETME DENEYİMİ</div></div>
+            <figure className="qrd-home__operation-art qrd-home__operation-art--photo">
+              <Image src="/images/kitchen-pass.jpg" alt="Restoran mutfağında servis tezgahı" fill sizes="(max-width:900px) 100vw, 50vw" className="qrd-home__visual-img"/>
+              <figcaption className="qrd-home__art-overlay">
+                <div className="qrd-home__art-label">01 / SERVİS AKIŞI</div>
+                <div className="qrd-home__art-big">Masa.<br/><em>Mutfak.</em><br/>Servis.</div>
+                <div className="qrd-home__art-footer">BİRLEŞİK İŞLETME DENEYİMİ</div>
+              </figcaption>
+            </figure>
           </section>
 
           <section className="qrd-home__cta"><div><div className="qrd-home__eyebrow"><span/> İŞİNİZİ BİR ADIM İLERİ TAŞIYIN</div><h2>{t('readyToMove')} <em>{t('readyToMoveHighlight')}</em></h2><p>{t('readyToMoveDesc')}</p></div><div className="qrd-home__cta-actions"><Link href="/admin/login" className="qrd-home__primary">{t('cta')} <ArrowRight size={17}/></Link><Link href="/contact" className="qrd-home__text-link">{t('contactUs')} <ChevronRight size={16}/></Link></div></section>

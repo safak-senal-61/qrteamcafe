@@ -49,15 +49,42 @@ export default async function Page({ params, searchParams }: PageProps) {
   const demo = resolvedSearchParams.demo;
 
   const cafeData = await getCafe(cafeId);
-  const categoriesData = await getCategories(cafeId);
-  const productsData = await getProducts(cafeId);
+  // Kafe slug ile de açılabilir (örn. "demo-cafe"); kategori ve ürünler gerçek id ile çekilmeli.
+  const resolvedCafeId = cafeData?.id ?? cafeId;
+
+  const [categoriesData, productsData] = await Promise.all([
+    getCategories(resolvedCafeId),
+    getProducts(resolvedCafeId),
+  ]);
 
   const tableNumber = typeof table === 'string' ? table : null;
   const isDemo = demo === 'true';
 
+  if (!cafeData) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-[#f4f1e9] px-6 text-center">
+        <div>
+          <p className="mb-3 text-[9.5px] font-extrabold uppercase tracking-[2px] text-[#5f675c]">Menü</p>
+          <h1 className="mb-4 font-serif text-3xl font-extrabold tracking-tight text-[#1c231e]">
+            Bu menü bulunamadı
+          </h1>
+          <p className="mx-auto mb-6 max-w-sm text-sm leading-relaxed text-[#6f776c]">
+            Bağlantı hatalı olabilir veya işletme menüsünü yayından kaldırmış olabilir.
+          </p>
+          <a
+            href="/"
+            className="inline-flex items-center gap-2 bg-[#1c231e] px-6 py-3 text-[12.5px] font-semibold text-[#f4f1e9]"
+          >
+            qrders ana sayfa
+          </a>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <MenuClient 
-      cafeId={cafeId} 
+      cafeId={resolvedCafeId} 
       tableNumber={tableNumber}
       initialCafe={cafeData}
       initialCategories={categoriesData}

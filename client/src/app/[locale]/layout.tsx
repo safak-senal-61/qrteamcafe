@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import '../globals.css';
 import { Toaster } from 'sonner';
@@ -23,58 +23,84 @@ const geistMono = localFont({
   weight: '100 900',
 });
 
+const SITE_URL = 'https://qrders.com.tr';
+const OG_IMAGE = '/og/og-cover.jpg';
+
 export const metadata: Metadata = {
-  metadataBase: new URL('https://qrders.com.tr'),
+  metadataBase: new URL(SITE_URL),
+  applicationName: 'qrders',
   title: {
-    default: 'qrders - QR Menü Sistemi',
-    template: '%s | qrders'
+    default: 'qrders — QR Menü, Sipariş ve Masa Yönetimi',
+    template: '%s | qrders',
   },
-  description: 'Modern QR Menü ve Sipariş Yönetim Sistemi. Hızlı, kolay ve temassız sipariş deneyimi.',
+  description:
+    'Kafeler ve restoranlar için QR menü, temassız sipariş, garson çağırma, mutfak ekranı ve ciro raporlaması tek panelde. Kurulum 15 dakika, uygulama indirmek gerekmez.',
+  keywords: [
+    'qr menü',
+    'qr kod menü',
+    'restoran sipariş sistemi',
+    'kafe menü yazılımı',
+    'temassız sipariş',
+    'masa yönetimi',
+    'garson çağırma',
+    'mutfak ekranı',
+    'restoran otomasyonu',
+    'qrders',
+  ],
+  authors: [{ name: 'qrders', url: SITE_URL }],
+  creator: 'qrders',
+  publisher: 'qrders',
+  category: 'restaurant technology',
+  alternates: {
+    canonical: SITE_URL,
+    languages: {
+      tr: SITE_URL,
+      en: `${SITE_URL}/en`,
+      ar: `${SITE_URL}/ar`,
+      'x-default': SITE_URL,
+    },
+  },
   icons: {
     icon: [
-      { url: '/favicons/icons/favicon.ico' },
-      { url: '/favicons/icons/favicon-16x16.png', sizes: '16x16', type: 'image/png' },
+      { url: '/favicons/icons/favicon.ico', sizes: 'any' },
+      { url: '/icon.svg', type: 'image/svg+xml' },
       { url: '/favicons/icons/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
       { url: '/favicons/icons/favicon-96x96.png', sizes: '96x96', type: 'image/png' },
       { url: '/favicons/icons/favicon-192x192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/favicons/icons/favicon-512x512.png', sizes: '512x512', type: 'image/png' },
     ],
     shortcut: '/favicons/icons/favicon.ico',
-    apple: [
-      { url: '/favicons/icons/favicon-57x57.png', sizes: '57x57', type: 'image/png' },
-      { url: '/favicons/icons/favicon-60x60.png', sizes: '60x60', type: 'image/png' },
-      { url: '/favicons/icons/favicon-72x72.png', sizes: '72x72', type: 'image/png' },
-      { url: '/favicons/icons/favicon-76x76.png', sizes: '76x76', type: 'image/png' },
-      { url: '/favicons/icons/favicon-114x114.png', sizes: '114x114', type: 'image/png' },
-      { url: '/favicons/icons/favicon-120x120.png', sizes: '120x120', type: 'image/png' },
-      { url: '/favicons/icons/favicon-144x144.png', sizes: '144x144', type: 'image/png' },
-      { url: '/favicons/icons/favicon-152x152.png', sizes: '152x152', type: 'image/png' },
-      { url: '/favicons/icons/favicon-180x180.png', sizes: '180x180', type: 'image/png' },
-    ],
-    other: [
-      { rel: 'apple-touch-icon-precomposed', url: '/favicons/icons/favicon-152x152.png' },
-    ],
+    apple: [{ url: '/favicons/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+    other: [{ rel: 'apple-touch-icon-precomposed', url: '/favicons/icons/favicon-152x152.png' }],
   },
+  manifest: '/manifest.webmanifest',
   openGraph: {
-    title: 'qrders - QR Menü Sistemi',
-    description: 'Modern QR Menü ve Sipariş Yönetim Sistemi',
-    url: 'https://qrders.com.tr',
+    type: 'website',
+    title: 'qrders — QR Menü, Sipariş ve Masa Yönetimi',
+    description:
+      'Masada karekod, mutfakta tek ekran. QR menüden siparişe, garson çağrısından ciro raporuna kadar tüm operasyon qrders ile yönetilir.',
+    url: SITE_URL,
     siteName: 'qrders',
     locale: 'tr_TR',
-    type: 'website',
+    alternateLocale: ['en_US', 'ar_SA'],
     images: [
       {
-        url: '/favicons/icons/favicon-310x310.png',
-        width: 310,
-        height: 310,
-        alt: 'qrders Logo',
+        url: OG_IMAGE,
+        width: 1200,
+        height: 630,
+        alt: 'qrders — QR menü, sipariş ve masa yönetimi',
+        type: 'image/jpeg',
       },
     ],
   },
   twitter: {
-    card: 'summary',
-    title: 'qrders - QR Menü Sistemi',
-    description: 'Modern QR Menü ve Sipariş Yönetim Sistemi',
-    images: ['/favicons/icons/favicon-310x310.png'],
+    card: 'summary_large_image',
+    site: '@qrders_app',
+    creator: '@qrders_app',
+    title: 'qrders — QR Menü, Sipariş ve Masa Yönetimi',
+    description:
+      'Masada karekod, mutfakta tek ekran. QR menüden siparişe, garson çağrısından ciro raporuna kadar tüm operasyon qrders ile yönetilir.',
+    images: [{ url: OG_IMAGE, alt: 'qrders — QR menü, sipariş ve masa yönetimi' }],
   },
   robots: {
     index: true,
@@ -87,6 +113,17 @@ export const metadata: Metadata = {
       'max-snippet': -1,
     },
   },
+  formatDetection: { telephone: true, email: true, address: true },
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f4f1e9' },
+    { media: '(prefers-color-scheme: dark)', color: '#1c231e' },
+  ],
+  colorScheme: 'light',
 };
 
 export default async function LocaleLayout({
@@ -218,6 +255,63 @@ export default async function LocaleLayout({
             }}
           />
         )}
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              '@context': 'https://schema.org',
+              '@graph': [
+                {
+                  '@type': 'Organization',
+                  '@id': 'https://qrders.com.tr/#organization',
+                  name: 'qrders',
+                  url: 'https://qrders.com.tr',
+                  logo: {
+                    '@type': 'ImageObject',
+                    url: 'https://qrders.com.tr/logo/logo.svg',
+                    width: 512,
+                    height: 512,
+                  },
+                  image: 'https://qrders.com.tr/og/og-cover.jpg',
+                  description:
+                    'Kafeler ve restoranlar için QR menü, temassız sipariş ve masa yönetimi yazılımı.',
+                  email: 'info@qrders.com.tr',
+                  telephone: '+90-501-360-99-61',
+                  sameAs: [
+                    'https://www.facebook.com/profile.php?id=61587807744622',
+                    'https://twitter.com/qrders_app',
+                    'https://www.instagram.com/qrders_app',
+                    'https://www.linkedin.com/company/qrders',
+                  ],
+                },
+                {
+                  '@type': 'WebSite',
+                  '@id': 'https://qrders.com.tr/#website',
+                  url: 'https://qrders.com.tr',
+                  name: 'qrders',
+                  inLanguage: ['tr', 'en', 'ar'],
+                  publisher: { '@id': 'https://qrders.com.tr/#organization' },
+                },
+                {
+                  '@type': 'SoftwareApplication',
+                  name: 'qrders',
+                  applicationCategory: 'BusinessApplication',
+                  operatingSystem: 'Web',
+                  url: 'https://qrders.com.tr',
+                  description:
+                    'QR menü, temassız sipariş, garson çağırma, mutfak ekranı ve ciro raporlaması tek panelde.',
+                  offers: {
+                    '@type': 'Offer',
+                    price: '0',
+                    priceCurrency: 'TRY',
+                    description: 'Ücretsiz deneme',
+                  },
+                  publisher: { '@id': 'https://qrders.com.tr/#organization' },
+                },
+              ],
+            }),
+          }}
+        />
         <NextIntlClientProvider messages={messages}>
           <ConsoleWarning shouldHideLogs={hideConsoleLogs} />
           <NetworkStatus />

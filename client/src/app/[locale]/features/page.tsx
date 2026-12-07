@@ -1,109 +1,144 @@
 'use client';
 
-import { motion, Variants } from 'framer-motion';
-import { CheckCircle2, Zap, Shield, Smartphone, BarChart3, Globe } from 'lucide-react';
+import Image from 'next/image';
+import { Link } from '@/navigation';
 import { useTranslations } from 'next-intl';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Smartphone,
+  Zap,
+  BarChart3,
+  Globe,
+  Shield,
+  LayoutList,
+} from 'lucide-react';
+import PublicHeader from '@/components/public-header';
 
 export default function FeaturesPage() {
   const t = useTranslations('FeaturesPage');
-
-  const containerVariants: Variants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: {
-        staggerChildren: 0.1,
-        delayChildren: 0.2,
-      },
-    },
-  };
-
-  const itemVariants: Variants = {
-    hidden: { y: 20, opacity: 0 },
-    visible: {
-      y: 0,
-      opacity: 1,
-      transition: {
-        type: 'spring',
-        stiffness: 100,
-      },
-    },
-  };
+  const home = useTranslations('HomePage');
 
   const features = [
-    {
-      icon: <Smartphone className="h-8 w-8 text-primary" />,
-      title: t('items.mobile.title'),
-      description: t('items.mobile.description')
-    },
-    {
-      icon: <Zap className="h-8 w-8 text-yellow-500" />,
-      title: t('items.fastOrder.title'),
-      description: t('items.fastOrder.description')
-    },
-    {
-      icon: <BarChart3 className="h-8 w-8 text-blue-500" />,
-      title: t('items.analytics.title'),
-      description: t('items.analytics.description')
-    },
-    {
-      icon: <Globe className="h-8 w-8 text-green-500" />,
-      title: t('items.multiLang.title'),
-      description: t('items.multiLang.description')
-    },
-    {
-      icon: <Shield className="h-8 w-8 text-purple-500" />,
-      title: t('items.security.title'),
-      description: t('items.security.description')
-    },
-    {
-      icon: <CheckCircle2 className="h-8 w-8 text-red-500" />,
-      title: t('items.management.title'),
-      description: t('items.management.description')
-    }
+    { icon: <Smartphone />, title: t('items.mobile.title'), description: t('items.mobile.description') },
+    { icon: <Zap />, title: t('items.fastOrder.title'), description: t('items.fastOrder.description') },
+    { icon: <BarChart3 />, title: t('items.analytics.title'), description: t('items.analytics.description') },
+    { icon: <Globe />, title: t('items.multiLang.title'), description: t('items.multiLang.description') },
+    { icon: <Shield />, title: t('items.security.title'), description: t('items.security.description') },
+    { icon: <LayoutList />, title: t('items.management.title'), description: t('items.management.description') },
   ];
 
   return (
-    <div className="min-h-screen bg-background py-12 lg:py-32">
-      <div className="container mx-auto px-4">
-        <motion.div
-          variants={containerVariants}
-          initial="hidden"
-          animate="visible"
-          className="max-w-7xl mx-auto space-y-12 lg:space-y-16"
-        >
-          <div className="text-center space-y-4">
-            <motion.h1 variants={itemVariants} className="text-3xl md:text-6xl font-bold tracking-tight">
-              {t('title')} <br />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-purple-600">
-                {t('titleHighlight')}
-              </span>
-            </motion.h1>
-            <motion.p variants={itemVariants} className="text-muted-foreground text-lg max-w-2xl mx-auto">
-              {t('subtitle')}
-            </motion.p>
+    <div className="qrd-page">
+      <PublicHeader />
+
+      <main>
+        <section className="qrd-wrap qrd-hero">
+          <div>
+            <div className="qrd-kicker">01 — Ürün</div>
+            <h1 className="qrd-display">
+              {t('title')} <em>{t('titleHighlight')}</em>
+            </h1>
+            <p className="qrd-lede">{t('subtitle')}</p>
+            <div className="qrd-actions">
+              <Link href="/admin/login" className="qrd-btn">
+                {home('getStarted')} <ArrowRight size={16} />
+              </Link>
+              <Link href="/menu/demo-cafe?demo=true" className="qrd-link">
+                {home('demo')} <ArrowUpRight size={15} />
+              </Link>
+            </div>
           </div>
 
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+          <figure className="qrd-figure qrd-figure--wide">
+            <div className="qrd-figure__frame">
+              <Image
+                src="/images/cafe-interior.jpg"
+                alt="Öğleden sonra ışığı alan bir kafe iç mekânı"
+                fill
+                sizes="(max-width:1000px) 92vw, 44vw"
+                priority
+              />
+            </div>
+            <figcaption>
+              <span><b>01</b> — Saha</span>
+              <span>Menüden servise</span>
+            </figcaption>
+          </figure>
+        </section>
+
+        <section className="qrd-wrap" aria-labelledby="feature-list">
+          <h2 id="feature-list" className="sr-only">
+            {t('titleHighlight')}
+          </h2>
+          <div className="qrd-rows">
             {features.map((feature, index) => (
-              <motion.div
-                key={index}
-                variants={itemVariants}
-                whileHover={{ y: -5 }}
-                className="p-8 rounded-2xl bg-card border border-border/50 shadow-sm hover:shadow-lg transition-all"
-              >
-                <div className="mb-6 p-4 rounded-xl bg-secondary/50 w-fit">
-                  {feature.icon}
-                </div>
-                <h3 className="text-xl font-bold mb-3">{feature.title}</h3>
-                <p className="text-muted-foreground leading-relaxed">
-                  {feature.description}
-                </p>
-              </motion.div>
+              <article className="qrd-row" key={feature.title}>
+                <span className="qrd-row__idx">{String(index + 1).padStart(2, '0')}</span>
+                <span className="qrd-row__icon" aria-hidden="true">{feature.icon}</span>
+                <h3>{feature.title}</h3>
+                <p>{feature.description}</p>
+                <ArrowRight className="qrd-row__arrow" size={16} aria-hidden="true" />
+              </article>
             ))}
           </div>
-        </motion.div>
-      </div>
+        </section>
+
+        <section className="qrd-section qrd-section--tint">
+          <div className="qrd-wrap qrd-split">
+            <figure className="qrd-figure">
+              <div className="qrd-figure__frame" style={{ aspectRatio: '4 / 3' }}>
+                <Image
+                  src="/images/qr-table-detail.jpg"
+                  alt="Masada QR kodlu masa kartı ve telefon ekranında açılan menü"
+                  fill
+                  sizes="(max-width:1000px) 92vw, 46vw"
+                />
+              </div>
+              <figcaption>
+                <span><b>02</b> — Temassız</span>
+                <span>Uygulama indirmek yok</span>
+              </figcaption>
+            </figure>
+            <div>
+              <div className="qrd-kicker">02 — Günlük akış</div>
+              <h2 className="qrd-display" style={{ fontSize: 'clamp(30px,3.6vw,46px)', marginTop: 18 }}>
+                Tek bir akış, <em>altı adım</em>
+              </h2>
+              <p className="qrd-lede" style={{ marginTop: 18 }}>
+                Masadaki karekod menüyü açar; sipariş mutfağa, garson çağrısı servise, ödeme kasaya düşer.
+                Aradaki hiçbir adım kağıda veya sözlü aktarıma bağlı değildir.
+              </p>
+              <ul className="qrd-list">
+                <li><span>01</span> Masa karekodu okutulur</li>
+                <li><span>02</span> Menü üç saniyede açılır</li>
+                <li><span>03</span> Sipariş sepete eklenir</li>
+                <li><span>04</span> Mutfak ekranına iletilir</li>
+                <li><span>05</span> Garson masaya yönlenir</li>
+                <li><span>06</span> Kasa raporuna işlenir</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section className="qrd-wrap qrd-cta">
+          <div>
+            <div className="qrd-kicker">03 — Başlangıç</div>
+            <h2 className="qrd-display">
+              Menünüzü <em>bu akşam</em> yayına alın.
+            </h2>
+            <p>{home('readyToMoveDesc')}</p>
+          </div>
+          <div className="qrd-actions" style={{ marginTop: 0 }}>
+            <Link href="/admin/register" className="qrd-btn">
+              {home('getStarted')} <ArrowRight size={16} />
+            </Link>
+            <Link href="/contact" className="qrd-link">
+              {home('contactUs')} <ArrowUpRight size={15} />
+            </Link>
+          </div>
+        </section>
+      </main>
     </div>
   );
 }
