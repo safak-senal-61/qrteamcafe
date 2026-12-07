@@ -44,3 +44,10 @@ jobs:
 
       - name: Validate Wrangler deployment bundle without publishing
         run: npx wrangler deploy --dry-run
+
+      - name: Deploy isolated workers.dev preview
+        if: ${{ github.event_name == 'pull_request' && vars.CLOUDFLARE_PREVIEW_DEPLOY == 'true' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "380e22072cf91cada3d6ab1c431a1f83"
+        run: npx opennextjs-cloudflare deploy
