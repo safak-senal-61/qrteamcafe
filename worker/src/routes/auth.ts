@@ -336,4 +336,46 @@ auth.get('/auth/me', requireAuth, async (c) => {
   return c.json({ sub: auth.sub, email: auth.email, role: auth.role, cafeId: auth.cafeId });
 });
 
+/** Menü müşterisi girişi. */
+auth.post('/auth/customer/login', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const email = String(body?.email ?? '').trim().toLowerCase();
+  const password = String(body?.password ?? '');
+
+  if (!email || !password) throw new HttpError(400, 'E-posta ve şifre gerekli');
+
+  const sql = getSql(c.env);
+  const rows = (await sql`
+    select id, name, email, password_hash, is_verified, loyalty_points, referral_code
+    from customers where lower(email) = ${email} limit 1
+  `) as any[];
+
+  const customer = rows[0];
+  if (!customer || !customer.password_hash) {
+    throw new HttpError(401, 'E-posta veya şifre hatalı.');
+  }
+
+  const valid = await compare(password, customer.password_hash);
+  if (!valid) throw new HttpError(401, 'E-posta veya şifre hatalı.');
+  if (!customer.is_verified) throw new HttpError(401, 'Hesabınız henüz doğrulanmamış.');
+
+  const token = await signToken(c.env.JWT_SECRET, {
+    sub: customer.id,
+    email: customer.email,
+    role: 'CUSTOMER',
+  });
+
+  return c.json({
+    token,
+    access_token: token,
+    customer: {
+      id: customer.id,
+      name: customer.name,
+      email: customer.email,
+      loyaltyPoints: customer.loyalty_points ?? 0,
+      referralCode: customer.referral_code ?? null,
+    },
+  });
+});
+
 export default auth;
