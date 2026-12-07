@@ -18,21 +18,32 @@ function escapeHtml(value: string): string {
   })[char]!);
 }
 
-async function sendVerificationEmail(apiKey: string, to: string, code: string, cafeName: string) {
+async function sendVerificationEmail(
+  appId: string,
+  apiKey: string,
+  to: string,
+  code: string,
+  cafeName: string,
+) {
   const safeName = escapeHtml(cafeName || 'Yeni İşletme');
-  const response = await fetch('https://api.resend.com/emails', {
+  const response = await fetch('https://api.onesignal.com/notifications?c=email', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Key ${apiKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      from: 'qrders <noreply@qrders.com.tr>',
-      to: [to],
-      subject: `${cafeName || 'Yeni İşletme'} - İşletme Doğrulama Kodu`,
-      html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px"><h2 style="color:#b7791f;text-align:center">${safeName} İşletme Başvurusu</h2><p>Merhaba,</p><p>qrders işletme başvurunuzu tamamlamak için aşağıdaki doğrulama kodunu kullanın:</p><div style="background:#fffbeb;padding:18px;text-align:center;border-radius:8px;font-size:28px;font-weight:700;letter-spacing:8px;color:#92400e">${code}</div><p>Bu kod 15 dakika boyunca geçerlidir.</p><p>Bu işlemi siz başlatmadıysanız bu e-postayı dikkate almayın.</p><p style="font-size:12px;color:#888;text-align:center">qrders Yönetim Sistemi</p></div>`,
+      app_id: appId,
+      email_to: [to],
+      email_subject: `${cafeName || 'Yeni İşletme'} - İşletme Doğrulama Kodu`,
+      email_body: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px"><h2 style="color:#b7791f;text-align:center">${safeName} İşletme Başvurusu</h2><p>Merhaba,</p><p>qrders işletme başvurunuzu tamamlamak için aşağıdaki doğrulama kodunu kullanın:</p><div style="background:#fffbeb;padding:18px;text-align:center;border-radius:8px;font-size:28px;font-weight:700;letter-spacing:8px;color:#92400e">${code}</div><p>Bu kod 15 dakika boyunca geçerlidir.</p><p>Bu işlemi siz başlatmadıysanız bu e-postayı dikkate almayın.</p><p style="font-size:12px;color:#888;text-align:center">qrders Yönetim Sistemi</p><a href="[unsubscribe_url]" style="font-size:11px;color:#999">E-posta tercihleri</a></div>`,
+      email_from_name: 'QRders Uygulaması',
+      email_from_address: 'support@qrders.com.tr',
+      email_reply_to_address: 'support@qrders.com.tr',
+      include_unsubscribed: true,
+      disable_email_click_tracking: true,
     }),
   });
   if (!response.ok) {
     const detail = await response.text().catch(() => '');
-    console.error('Resend verification email failed:', response.status, detail.slice(0, 500));
+    console.error('OneSignal verification email failed:', response.status, detail.slice(0, 500));
     throw new HttpError(502, 'Doğrulama e-postası gönderilemedi. Lütfen daha sonra tekrar deneyin.');
   }
 }
@@ -45,7 +56,7 @@ auth.post('/auth/send-verification-code', async (c) => {
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new HttpError(400, 'Geçerli bir e-posta adresi giriniz.');
   }
-  if (!c.env.RESEND_API_KEY) throw new HttpError(503, 'E-posta servisi yapılandırılmamış.');
+  if (!c.env.ONESIGNAL_APP_ID || !c.env.ONESIGNAL_REST_API_KEY) throw new HttpError(503, 'OneSignal e-posta servisi yapılandırılmamış.');
 
   const sql = getSql(c.env);
   const existing = await sql`
@@ -62,7 +73,7 @@ auth.post('/auth/send-verification-code', async (c) => {
     values (${email}, ${code}, now() + interval '15 minutes')
     on conflict (email) do update set code = excluded.code, expires_at = excluded.expires_at, created_at = now()
   `;
-  await sendVerificationEmail(c.env.RESEND_API_KEY, email, code, cafeName);
+  await sendVerificationEmail(c.env.ONESIGNAL_APP_ID, c.env.ONESIGNAL_REST_API_KEY, email, code, cafeName);
   return c.json({ message: 'Doğrulama kodu gönderildi.' });
 });
 
