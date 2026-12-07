@@ -1,0 +1,5 @@
+# Local Cloudflare Workers development secrets (copy to .dev.vars; never commit secrets)
+RESEND_API_KEY=
+RESEND_FROM_EMAIL=onboarding@resend.dev
+
+# NEXT_PUBLIC_API_URL is a build-time variable; set it in the build environment.
