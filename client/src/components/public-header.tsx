@@ -4,6 +4,7 @@ import { Link, usePathname } from '@/navigation';
 import { useTranslations } from 'next-intl';
 import { ArrowUpRight } from 'lucide-react';
 import Image from 'next/image';
+import MobileNav from './mobile-nav';
 
 export default function PublicHeader() {
   const nav = useTranslations('Navigation');
@@ -36,6 +37,8 @@ export default function PublicHeader() {
             </Link>
           ))}
         </nav>
+
+        <div className="qrd-topbar__mobile"><MobileNav /></div>
 
         <div className="flex items-center gap-5">
           <Link

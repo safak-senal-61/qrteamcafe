@@ -2,7 +2,6 @@
 
 import { Link, usePathname } from '@/navigation';
 import { ArrowLeft } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { useEffect, useState } from 'react';
 
 export default function BackToHomeButton() {
@@ -25,10 +24,19 @@ export default function BackToHomeButton() {
     return '/';
   });
 
+  const [visible, setVisible] = useState(false);
+
   useEffect(() => {
     // Avoid synchronous setState in effect
     const timer = setTimeout(() => setMounted(true), 0);
     return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    const onScroll = () => setVisible(window.scrollY > 260);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
   // Don't show on home page
@@ -42,17 +50,13 @@ export default function BackToHomeButton() {
   if (!mounted) return null;
 
   return (
-    <div className="absolute top-6 left-6 z-50">
-      <Link href={backLink}>
-        <Button 
-          variant="outline" 
-          size="icon" 
-          className="rounded-full h-12 w-12 bg-background/80 backdrop-blur-sm border-border/50 hover:bg-background/90 hover:scale-105 transition-all shadow-sm"
-          aria-label="Geri Dön"
-        >
-          <ArrowLeft className="h-6 w-6 text-foreground/80" />
-        </Button>
-      </Link>
-    </div>
+    <Link
+      href={backLink}
+      aria-label="Geri Dön"
+      className={`qrd-back${visible ? ' is-visible' : ''}`}
+    >
+      <ArrowLeft size={16} />
+      <span>Geri</span>
+    </Link>
   );
 }

@@ -1,10 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import MobileNav from '@/components/mobile-nav';
 import { Link } from '@/navigation';
-import { Button } from '@/components/ui/button';
-import { Sheet, SheetContent, SheetTrigger, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { QrCode, Utensils, Smartphone, CheckCircle2, Zap, LayoutDashboard, Users, BarChart3, Clock, Globe, Wallet, ChevronRight, Menu, ArrowRight } from 'lucide-react';
+import { QrCode, Utensils, Smartphone, CheckCircle2, Zap, LayoutDashboard, Users, BarChart3, Clock, Globe, Wallet, ChevronRight, ArrowRight } from 'lucide-react';
 import { LazyMotion, domAnimation, m, Variants } from 'framer-motion';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
@@ -134,7 +133,7 @@ export default function Home() {
               <Link href="/admin/login" className="qrd-home__login">{t('login')}</Link>
               <Link href="/menu/demo-cafe?demo=true" className="qrd-home__demo">{t('demo')} <ChevronRight size={15}/></Link>
             </div>
-            <div className="qrd-home__mobile"><Sheet><SheetTrigger asChild><Button variant="outline" size="icon" aria-label={t('menu')}><Menu/></Button></SheetTrigger><SheetContent side="right"><SheetHeader><SheetTitle>qrders.</SheetTitle></SheetHeader><div className="flex flex-col gap-5 pt-8"><LanguageSwitcher/><Link href="/admin/login">{t('login')}</Link><Link href="/menu/demo-cafe?demo=true">{t('demo')}</Link></div></SheetContent></Sheet></div>
+            <div className="qrd-home__mobile"><MobileNav /></div>
           </div>
         </header>
 

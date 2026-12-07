@@ -22,6 +22,13 @@ export default function ConsoleWarning({ shouldHideLogs }: ConsoleWarningProps) 
   });
 
   useEffect(() => {
+    // Hata ayıklama konsolu açıkken günlükler gizlenmez
+    try {
+      if (typeof window !== 'undefined' && localStorage.getItem('qrders_debug') === '1') return;
+    } catch {
+      // localStorage erişilemezse normal davranış sürer
+    }
+
     // If logging should NOT be hidden, ensure we restore originals if they were overridden
     if (!shouldHideLogs) {
       if (isOverriddenRef.current) {

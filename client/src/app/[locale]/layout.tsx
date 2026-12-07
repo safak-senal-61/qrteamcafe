@@ -11,6 +11,7 @@ import { headers } from 'next/headers';
 import MaintenancePage from '@/components/MaintenancePage';
 import { API_URL } from '@/lib/api';
 import ConsoleWarning from '@/components/ConsoleWarning';
+import DebugConsole from '@/components/DebugConsole';
 
 const geistSans = localFont({
   src: '../fonts/GeistVF.woff',
@@ -314,6 +315,7 @@ export default async function LocaleLayout({
         />
         <NextIntlClientProvider messages={messages}>
           <ConsoleWarning shouldHideLogs={hideConsoleLogs} />
+          <DebugConsole />
           <NetworkStatus />
           <BackToHomeButton />
           {children}
