@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import authRoutes from './routes/auth';
 import menuRoutes from './routes/menu';
+import cafeRoutes from './routes/cafes';
 import orderRoutes from './routes/orders';
 import waiterRoutes from './routes/waiter';
 import { HttpError, type AppEnv } from './env';
@@ -51,6 +52,7 @@ app.get('/ws', async (c) => {
 
 app.route('/', authRoutes);
 app.route('/', menuRoutes);
+app.route('/', cafeRoutes);
 app.route('/', orderRoutes);
 app.route('/', waiterRoutes);
 
