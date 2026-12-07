@@ -62,6 +62,7 @@ jobs:
         run: npx opennextjs-cloudflare deploy
 
   # API Worker auth and password-reset routes are validated before production deployment.
+# Deployment trigger refreshed: 2026-12-07.
   api-worker-check:
     runs-on: ubuntu-latest
     defaults:
