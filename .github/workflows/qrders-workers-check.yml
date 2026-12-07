@@ -1,0 +1,47 @@
+name: QRDers Cloudflare Workers frontend check
+
+on:
+  pull_request:
+    paths:
+      - "client/**"
+      - ".github/workflows/qrders-workers-check.yml"
+  push:
+    branches:
+      - master
+      - feat/cloudflare-workers-frontend
+    paths:
+      - "client/**"
+      - ".github/workflows/qrders-workers-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    env:
+      NEXT_PUBLIC_API_URL: https://api.qrders.com.tr
+      RESEND_API_KEY: re_test_ci_placeholder
+      RESEND_FROM_EMAIL: onboarding@resend.dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install dependencies and refresh lockfile if needed
+        run: npm install --no-audit --no-fund
+
+      - name: Build Next.js for Cloudflare Workers
+        run: npx opennextjs-cloudflare build
+
+      - name: Validate Wrangler deployment bundle without publishing
+        run: npx wrangler deploy --dry-run
