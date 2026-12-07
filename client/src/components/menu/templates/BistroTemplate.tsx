@@ -138,7 +138,7 @@ export function BistroTemplate({
 
       {/* Info Bar */}
       <div className="bg-stone-800 text-[#f8f5e6] py-3 px-4 shadow-md relative z-30">
-        <div className="container mx-auto flex flex-wrap justify-center gap-6 text-sm font-medium tracking-wider uppercase">
+        <div className="container mx-auto px-5 flex flex-wrap justify-center gap-6 text-sm font-medium tracking-wider uppercase">
           {cafe.wifiPassword && (
             <button onClick={copyWifi} className="flex items-center gap-2 hover:text-orange-200 transition-colors">
               <Wifi className="h-4 w-4" />
@@ -166,7 +166,7 @@ export function BistroTemplate({
         </div>
       </div>
 
-      <div className="container mx-auto px-4 py-8 relative z-10">
+      <div className="container mx-auto px-5 py-8 relative z-10">
         {/* Search */}
         <div className="mb-10 max-w-md mx-auto relative">
           <Input

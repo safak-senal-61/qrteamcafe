@@ -601,7 +601,7 @@ export default function PricingPage() {
       </Dialog>
 
       <Dialog open={showPaymentModal} onOpenChange={setShowPaymentModal} modal={false}>
-        <DialogContent 
+        <DialogContent aria-describedby={undefined} 
           className="w-[95vw] sm:w-full sm:max-w-[800px] max-h-[90vh] overflow-y-auto bg-white p-0 sm:p-6 rounded-xl"
           onInteractOutside={(e) => e.preventDefault()}
         >

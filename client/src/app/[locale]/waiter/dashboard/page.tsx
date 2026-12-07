@@ -486,7 +486,7 @@ export default function WaiterDashboard() {
 
         {/* TABLE DETAIL DIALOG */}
         <Dialog open={!!selectedTable} onOpenChange={(open) => !open && setSelectedTable(null)}>
-            <DialogContent className="w-[95%] max-w-md rounded-xl md:rounded-2xl p-4 md:p-6">
+            <DialogContent aria-describedby={undefined} className="w-[95%] max-w-md rounded-xl md:rounded-2xl p-4 md:p-6">
             <DialogHeader className="border-b pb-3 md:pb-4">
                 <DialogTitle className="text-xl md:text-2xl flex items-center gap-2 md:gap-3">
                     <span className="bg-primary text-primary-foreground w-8 h-8 md:w-10 md:h-10 rounded-lg md:rounded-xl flex items-center justify-center text-base md:text-lg shadow-sm">

@@ -135,7 +135,7 @@ export function ModernTemplate({
 
       {/* Search Area */}
       <div className="sticky top-0 z-40 bg-slate-950/80 backdrop-blur-xl border-b border-white/5 py-4 transition-all">
-        <div className="container mx-auto px-4">
+        <div className="container mx-auto px-5">
             <div className="relative max-w-2xl mx-auto">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400" />
             <Input
@@ -148,7 +148,7 @@ export function ModernTemplate({
         </div>
         
         {/* Categories */}
-        <div className="container mx-auto mt-4 overflow-x-auto pb-2 scrollbar-hide">
+        <div className="container mx-auto px-5 mt-4 overflow-x-auto pb-2 scrollbar-hide">
             <div className="flex gap-2 px-4 justify-start md:justify-center min-w-max">
                 {/* Custom Category Nav for Modern Theme */}
                 {[
@@ -175,7 +175,7 @@ export function ModernTemplate({
       </div>
 
       {/* Product List */}
-      <div className="container mx-auto px-4 py-8 space-y-16">
+      <div className="container mx-auto px-5 py-8 space-y-16">
         {/* Chef's Recommendations - Modern Card */}
         {chefProducts.length > 0 && (
           <motion.div
@@ -288,7 +288,7 @@ export function ModernTemplate({
 
       {/* Footer */}
       <footer className="mt-32 py-12 bg-slate-900 border-t border-white/5">
-        <div className="container mx-auto px-4 flex flex-col items-center gap-8">
+        <div className="container mx-auto px-5 flex flex-col items-center gap-8">
           <div className="flex gap-6">
             {cafe.instagramUrl && (
               <a href={getSocialUrl('instagram', cafe.instagramUrl)} target="_blank" rel="noopener noreferrer" className="text-slate-400 hover:text-pink-500 transition-colors">

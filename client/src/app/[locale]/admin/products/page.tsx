@@ -60,6 +60,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { CATEGORY_SUGGESTIONS, getProductSuggestions } from '@/constants/menu-suggestions';
+import { devLog } from '@/lib/log';
 
 interface Category {
   id: string;
@@ -240,7 +241,7 @@ export default function MenuPage() {
           setImageCandidates(candidates);
         }
       } catch (error) {
-        console.error('Failed to fetch gallery images', error);
+        devLog('Görsel kütüphanesi alınamadı:', error);
         setImageCandidates([]);
       }
     };

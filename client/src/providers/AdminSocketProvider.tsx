@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { API_URL } from '@/lib/api';
+import { devLog } from '@/lib/log';
 
 interface AdminSocketContextType {
   socket: Socket | null;
@@ -55,7 +56,7 @@ export function AdminSocketProvider({ children }: { children: React.ReactNode })
 
     if (!cafeId) return;
 
-    console.log('AdminSocketProvider: Connecting to websocket with cafeId:', cafeId);
+    devLog('AdminSocketProvider: Connecting to websocket with cafeId:', cafeId);
     
     const token = localStorage.getItem('token');
     const newSocket = io(API_URL, {
@@ -68,18 +69,18 @@ export function AdminSocketProvider({ children }: { children: React.ReactNode })
     });
 
     newSocket.on('connect', () => {
-      console.log('AdminSocketProvider: Connected');
+      devLog('AdminSocketProvider: Connected');
       setIsConnected(true);
       newSocket.emit('joinAdmin', { cafeId });
     });
 
     newSocket.on('disconnect', () => {
-      console.log('AdminSocketProvider: Disconnected');
+      devLog('AdminSocketProvider: Disconnected');
       setIsConnected(false);
     });
 
     newSocket.on('activeTablesUpdate', (count: number) => {
-      console.log('AdminSocketProvider: Active tables update:', count);
+      devLog('AdminSocketProvider: Active tables update:', count);
       setActiveTablesCount(count);
     });
 
@@ -92,7 +93,7 @@ export function AdminSocketProvider({ children }: { children: React.ReactNode })
     }, 50);
 
     return () => {
-      console.log('AdminSocketProvider: Cleaning up socket');
+      devLog('AdminSocketProvider: Cleaning up socket');
       clearTimeout(connectionTimeout);
       newSocket.removeAllListeners();
       newSocket.disconnect();

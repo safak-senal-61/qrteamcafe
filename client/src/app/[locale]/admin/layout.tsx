@@ -10,6 +10,7 @@ import { PendingOrdersWidget } from '@/components/admin/PendingOrdersWidget';
 import { WaiterCallWidget } from '@/components/admin/WaiterCallWidget';
 import { API_URL, api } from '@/lib/api';
 import { AdminSocketProvider } from '@/providers/AdminSocketProvider';
+import { devLog, devWarn } from '@/lib/log';
 
 export default function AdminLayout({
   children,
@@ -82,7 +83,8 @@ export default function AdminLayout({
               const isTrialActive = trialEndsAt && trialEndsAt > now;
               const isSubscriptionActive = cafe.isSubscriptionActive && subscriptionEndsAt && subscriptionEndsAt > now;
 
-              if (!isTrialActive && !isSubscriptionActive) {
+              // Tarih bilgisi yoksa kullanıcıyı dışarı atma
+              if ((trialEndsAt || subscriptionEndsAt) && !isTrialActive && !isSubscriptionActive) {
                  // Subscription expired
                  router.replace('/pricing');
               }
@@ -145,37 +147,46 @@ export default function AdminLayout({
   useEffect(() => {
     const checkSubscription = async () => {
       if (isAuthPage || isSuperAdmin) return;
-      
+
       const token = localStorage.getItem('token');
       if (!token) return;
 
       try {
         const res = await fetch(`${API_URL}/auth/me`, {
-          headers: { Authorization: `Bearer ${token}` }
+          headers: { Authorization: `Bearer ${token}` },
         });
-        
-        if (res.ok) {
-          const userData = await res.json();
-          const cafe = userData.cafe;
-          if (cafe) {
-             const now = new Date();
-             const trialEnds = cafe.trialEndsAt ? new Date(cafe.trialEndsAt) : null;
-             const subEnds = cafe.subscriptionEndsAt ? new Date(cafe.subscriptionEndsAt) : null;
-             
-             // Check if trial is active
-             const isTrialActive = trialEnds && trialEnds > now;
-             
-             // Check if subscription is active
-             const isSubActive = cafe.isSubscriptionActive && subEnds && subEnds > now;
-             
-             if (!isTrialActive && !isSubActive) {
-               console.log('Subscription expired, redirecting to pricing...');
-               router.push('/pricing');
-             }
-          }
+        if (!res.ok) return;
+
+        const userData = await res.json();
+        let cafe = userData?.cafe;
+
+        // /auth/me abonelik alanlarını döndürmüyorsa kulübe bilgisini ayrıca çek
+        if (!cafe || (cafe.trialEndsAt === undefined && cafe.subscriptionEndsAt === undefined)) {
+          const cafId = userData?.cafe?.id || userData?.cafeId;
+          if (!cafId) return;
+          const cafeRes = await fetch(`${API_URL}/cafes/${cafId}`);
+          if (!cafeRes.ok) return;
+          cafe = await cafeRes.json();
+        }
+
+        if (!cafe) return;
+
+        const now = new Date();
+        const trialEnds = cafe.trialEndsAt ? new Date(cafe.trialEndsAt) : null;
+        const subEnds = cafe.subscriptionEndsAt ? new Date(cafe.subscriptionEndsAt) : null;
+
+        // Tarih bilgisi hiç yoksa kullanıcıyı dışarı atma; bilinmeyen durumda panel açık kalır
+        if (!trialEnds && !subEnds) return;
+
+        const isTrialActive = !!trialEnds && trialEnds > now;
+        const isSubActive = !!cafe.isSubscriptionActive && !!subEnds && subEnds > now;
+
+        if (!isTrialActive && !isSubActive) {
+          devLog('Abonelik süresi doldu, fiyatlandırmaya yönlendiriliyor.');
+          router.push('/pricing');
         }
       } catch (e) {
-        console.error('Subscription check failed', e);
+        devWarn('Abonelik kontrolü yapılamadı:', e);
       }
     };
 
@@ -264,7 +275,7 @@ export default function AdminLayout({
           </header>
 
           {/* Content */}
-          <div className="flex-1 overflow-y-auto p-4 md:p-8">
+          <div className="flex-1 overflow-y-auto px-6 py-6 md:px-10 md:py-9">
             <div className="max-w-7xl mx-auto">{children}</div>
           </div>
         </main>

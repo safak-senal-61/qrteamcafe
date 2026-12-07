@@ -24,6 +24,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
+import { devLog } from '@/lib/log';
 
 interface Review {
   id: string;
@@ -56,7 +57,7 @@ export default function AdminReviewsPage() {
   const fetchReviews = async () => {
     try {
       const userStr = localStorage.getItem('user');
-      console.log('Reviews Page - User from localStorage:', userStr);
+      devLog('Reviews Page - User from localStorage:', userStr);
 
       let url = `${API_URL}/reviews`;
 
@@ -64,7 +65,7 @@ export default function AdminReviewsPage() {
         const user = JSON.parse(userStr);
         if (user.cafeId) {
           url += `?cafeId=${user.cafeId}`;
-          console.log('Reviews Page - Fetching URL:', url);
+          devLog('Reviews Page - Fetching URL:', url);
         } else {
           console.warn('Reviews Page - No cafeId found in user object');
         }
@@ -422,7 +423,7 @@ export default function AdminReviewsPage() {
       </div>
 
       <Dialog open={isReplyDialogOpen} onOpenChange={setIsReplyDialogOpen}>
-        <DialogContent>
+        <DialogContent aria-describedby={undefined}>
           <DialogHeader>
             <DialogTitle>Değerlendirmeye Yanıt Ver</DialogTitle>
           </DialogHeader>

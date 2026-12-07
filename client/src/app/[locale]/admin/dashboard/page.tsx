@@ -33,6 +33,7 @@ import axios from 'axios';
 import { useAdminSocket } from '@/providers/AdminSocketProvider';
 import { format } from 'date-fns';
 import { tr } from 'date-fns/locale';
+import { devLog } from '@/lib/log';
 
 // Sayfanın dinamik olmasını zorla (Cache sorunlarını önlemek için)
 export const dynamic = 'force-dynamic';
@@ -113,6 +114,7 @@ export default function DashboardPage() {
   const { socket, activeTablesCount } = useAdminSocket();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [statsErrorCard, setStatsErrorCard] = useState(false);
   const [cafeId, setCafeId] = useState<string | null>(null);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   
@@ -151,9 +153,9 @@ export default function DashboardPage() {
         audio.play().then(() => {
           audio.pause();
           audio.currentTime = 0;
-          console.log("Audio system unlocked via interaction");
+          devLog("Audio system unlocked via interaction");
         }).catch((error) => {
-          console.log("Audio autoplay interaction needed:", error);
+          devLog("Audio autoplay interaction needed:", error);
         });
       }
       // Listener'ı temizle, sadece ilk tıklama yeterli
@@ -181,7 +183,7 @@ export default function DashboardPage() {
     const mode = searchParams.get('mode');
     const cardStored = searchParams.get('card_stored');
 
-    console.log('Payment Callback Params:', {
+    devLog('Payment Callback Params:', {
         paymentStatus,
         reason,
         mode,
@@ -193,18 +195,18 @@ export default function DashboardPage() {
       // Check if we have a stored card
       const checkCardStatus = async () => {
         try {
-          console.log('Checking stored cards from API...');
+          devLog('Checking stored cards from API...');
           const res = await api.get('/payments/cards');
           
           if (res.status === 200) {
             const cards = res.data;
-            console.log('Stored cards response:', cards);
+            devLog('Stored cards response:', cards);
             setHasStoredCard(Array.isArray(cards) && cards.length > 0);
           } else {
-             console.error('Failed to fetch cards:', res.status, res.statusText);
+             devLog('Kart bilgisi alınamadı:', res.status);
           }
         } catch (e) {
-          console.error('Failed to check cards', e);
+          devLog('Kart bilgisi alınamadı:', e);
         } finally {
           setShowPaymentSuccess(true);
         }
@@ -287,17 +289,17 @@ export default function DashboardPage() {
     if (!socket) return;
 
     const onNewOrder = (order: DashboardOrder) => {
-      console.log('New order received:', order);
+      devLog('New order received:', order);
         
       // Ses çalma işlemi - DB ayarını ve LocalStorage'ı kontrol et
       const isEnabledLocal = localStorage.getItem('soundEnabled') !== 'false';
       const shouldPlay = soundEnabledRef.current && isEnabledLocal;
       
-      console.log('Sound check -> Ref:', soundEnabledRef.current, 'Local:', isEnabledLocal, 'Decision:', shouldPlay);
+      devLog('Sound check -> Ref:', soundEnabledRef.current, 'Local:', isEnabledLocal, 'Decision:', shouldPlay);
 
       if (shouldPlay && audio) {
         audio.play().catch(e => {
-          console.log('Audio play failed:', e);
+          devLog('Audio play failed:', e);
           // Sadece gerçekten bir hata varsa uyar, kullanıcı henüz etkileşime girmemiş olabilir
         });
       }
@@ -338,13 +340,13 @@ export default function DashboardPage() {
     };
 
     const onWaiterCall = (call: WaiterCall) => {
-      console.log('Waiter call received:', call);
+      devLog('Waiter call received:', call);
         
       // Ses çalma işlemi - DB ayarını ve LocalStorage'ı kontrol et
       const isEnabledLocal = localStorage.getItem('soundEnabled') !== 'false';
       const shouldPlay = soundEnabledRef.current && isEnabledLocal;
       
-      console.log('Waiter call sound check -> Ref:', soundEnabledRef.current, 'Local:', isEnabledLocal, 'Decision:', shouldPlay);
+      devLog('Waiter call sound check -> Ref:', soundEnabledRef.current, 'Local:', isEnabledLocal, 'Decision:', shouldPlay);
       
       if (shouldPlay && audio) {
         audio.play().catch(console.error);
@@ -388,8 +390,8 @@ export default function DashboardPage() {
           const isEnabled = data.isSoundEnabled !== false;
           setSoundEnabled(isEnabled);
           
-          console.log('Received Stats:', data);
-          console.log('Popular Products:', data.popularProducts);
+          devLog('Received Stats:', data);
+          devLog('Popular Products:', data.popularProducts);
 
           // Ref ve LocalStorage'ı da senkronize et
           soundEnabledRef.current = isEnabled;
@@ -398,22 +400,26 @@ export default function DashboardPage() {
           toast.error('Veriler yüklenemedi.');
         }
 
-        // Fetch Announcements
+      } catch (error: unknown) {
+        // Beklenen durumlar (yetki, uç noktanın sunucuda olmaması) sessizce geçilir
+        const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+        if (status && status !== 401) {
+          devLog('Dashboard stats alınamadı:', status);
+          setStatsErrorCard(true);
+        } else if (!axios.isAxiosError(error)) {
+          devLog('Dashboard stats alınamadı:', error);
+          setStatsErrorCard(true);
+        }
+      }
+
+      // Duyurular ayrı istek: biri başarısız olsa da panel çalışır
+      try {
         const annResponse = await api.get('/announcements/active');
         if (annResponse.status === 200) {
-           const annData = annResponse.data;
-           setAnnouncements(annData);
+          setAnnouncements(annResponse.data);
         }
-
       } catch (error: unknown) {
-        console.error('Failed to fetch stats:', error);
-        // If error is handled by interceptor (e.g. 401), we might not want to show generic error
-        if (axios.isAxiosError(error) && error.response?.status !== 401) {
-          toast.error('Sunucu hatası.');
-        } else if (!axios.isAxiosError(error)) {
-           // Fallback for non-axios errors
-           toast.error('Sunucu hatası.');
-        }
+        devLog('Duyurular alınamadı (uç nokta yok olabilir):', axios.isAxiosError(error) ? error.response?.status : error);
       } finally {
         setLoading(false);
       }
@@ -430,7 +436,20 @@ export default function DashboardPage() {
     );
   }
 
-  if (!stats) return null;
+  if (!stats) {
+    if (!statsErrorCard) return null;
+    return (
+      <div className="mx-auto mt-10 max-w-md border border-border bg-card p-6 text-center">
+        <h2 className="text-lg font-semibold">İstatistikler alınamıyor</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Sunucu şu anda özet verileri döndürmüyor. Siparişler, ürünler ve masalar çalışmaya devam eder.
+        </p>
+        <Button className="mt-5" variant="outline" onClick={() => window.location.reload()}>
+          Tekrar dene
+        </Button>
+      </div>
+    );
+  }
 
   const statCards = [
     {

@@ -129,7 +129,7 @@ export function PremiumTemplate({
         "sticky top-0 z-40 bg-[#0a0a0a]/90 backdrop-blur-lg border-b border-[#c6a355]/10 transition-all duration-300",
         scrolled ? "shadow-[0_4px_20px_-5px_rgba(198,163,85,0.1)]" : ""
       )}>
-         <div className="container mx-auto px-4 py-4">
+         <div className="container mx-auto px-5 py-4">
             {/* Search */}
             <div className="relative max-w-md mx-auto mb-4">
                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#c6a355]/50" />
@@ -204,7 +204,7 @@ export function PremiumTemplate({
       </div>
 
       {/* Content */}
-      <div className="container mx-auto px-4 py-12 space-y-20 relative z-10">
+      <div className="container mx-auto px-5 py-12 space-y-20 relative z-10">
          {/* Chef's */}
          {chefProducts.length > 0 && (
            <section id="chef" className="scroll-mt-48">

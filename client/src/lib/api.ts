@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { toast } from 'sonner';
+import { devLog } from '@/lib/log';
 
 export const getApiUrl = () => {
   if (typeof window !== 'undefined') {
@@ -8,7 +9,7 @@ export const getApiUrl = () => {
     
     // Debug log to understand environment detection
     if (process.env.NODE_ENV === 'development') {
-        console.log('API_URL Detection - Hostname:', hostname);
+        devLog('API_URL Detection - Hostname:', hostname);
     }
 
     // Debug override
@@ -158,7 +159,7 @@ api.interceptors.request.use((config) => {
     
     // Debug logging
     if (process.env.NODE_ENV === 'development') {
-      console.log('API Request Interceptor:', {
+      devLog('API Request Interceptor:', {
         url: config.url,
         isAdminSection,
         hasAdminToken: !!adminToken,

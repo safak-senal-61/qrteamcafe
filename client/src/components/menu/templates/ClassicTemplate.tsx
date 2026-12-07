@@ -103,7 +103,7 @@ export function ClassicTemplate({
           />
         </motion.div>
         <div className="absolute bottom-0 left-0 right-0 z-20 p-6 bg-gradient-to-t from-background to-transparent pt-24">
-          <div className="container mx-auto flex items-end space-x-4">
+          <div className="container mx-auto px-5 flex items-end space-x-4">
             <motion.div 
               initial={{ y: 20, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
@@ -153,7 +153,7 @@ export function ClassicTemplate({
       </div>
 
       {/* Search Area */}
-      <div className="container mx-auto p-4 pb-2">
+      <div className="container mx-auto p-5 pb-2">
         <div className="relative group">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
           <Input
@@ -185,7 +185,7 @@ export function ClassicTemplate({
       </div>
 
       {/* Product List */}
-      <div className="container mx-auto px-4 py-8 space-y-12">
+      <div className="container mx-auto px-5 py-8 space-y-12">
         {/* Chef's Recommendations */}
         {chefProducts.length > 0 && (
           <motion.div
@@ -201,7 +201,7 @@ export function ClassicTemplate({
                 {t('chefChoice')}
               </h2>
             </div>
-            <div className="flex overflow-x-auto pb-6 -mx-4 px-4 gap-4 scrollbar-hide snap-x snap-mandatory">
+            <div className="flex overflow-x-auto pb-6 -mx-5 px-5 gap-4 scrollbar-hide snap-x snap-mandatory">
               {chefProducts.map((product, index) => (
                 <div key={product.id} className="w-[280px] flex-shrink-0 snap-center">
                   <ProductCard product={{
@@ -230,7 +230,7 @@ export function ClassicTemplate({
                 {t('popular')}
               </h2>
             </div>
-            <div className="flex overflow-x-auto pb-6 -mx-4 px-4 gap-4 scrollbar-hide snap-x snap-mandatory">
+            <div className="flex overflow-x-auto pb-6 -mx-5 px-5 gap-4 scrollbar-hide snap-x snap-mandatory">
               {popularProducts.map((product, index) => (
                 <div key={product.id} className="w-[280px] flex-shrink-0 snap-center">
                   <ProductCard product={{
@@ -304,7 +304,7 @@ export function ClassicTemplate({
 
       {/* Footer with Social Links */}
       <footer className="mt-20 py-10 bg-secondary/30 border-t">
-        <div className="container mx-auto px-4 flex flex-col items-center gap-6">
+        <div className="container mx-auto px-5 flex flex-col items-center gap-6">
           <div className="flex gap-4">
             {cafe.instagramUrl && (
               <a href={getSocialUrl('instagram', cafe.instagramUrl)} target="_blank" rel="noopener noreferrer" className="p-3 rounded-full bg-white shadow-md hover:scale-110 transition-transform text-pink-600">

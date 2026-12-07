@@ -53,7 +53,7 @@ export function MinimalTemplate({
       
       {/* Minimal Header */}
       <div className="pt-8 pb-4 px-6 bg-white border-b border-zinc-100">
-        <div className="container mx-auto flex flex-col items-center gap-6">
+        <div className="container mx-auto px-5 flex flex-col items-center gap-6">
           {/* Logo */}
           <motion.div 
             initial={{ opacity: 0, y: -20 }}
@@ -104,7 +104,7 @@ export function MinimalTemplate({
 
       {/* Search */}
       <div className="sticky top-0 z-40 bg-white/80 backdrop-blur-md border-b border-zinc-50 py-4 px-4">
-        <div className="container mx-auto max-w-lg">
+        <div className="container mx-auto px-5 max-w-lg">
            <div className="relative">
              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
              <input
@@ -178,7 +178,7 @@ export function MinimalTemplate({
       </div>
 
       {/* Content */}
-      <div className="container mx-auto px-4 py-8 space-y-16">
+      <div className="container mx-auto px-5 py-8 space-y-16">
         {/* Chef's */}
         {chefProducts.length > 0 && (
           <section id="chef" className="scroll-mt-48">

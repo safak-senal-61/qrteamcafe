@@ -158,7 +158,7 @@ export function ProductDetailDialog({ product, open, onOpenChange, showRating = 
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="w-[95vw] sm:w-full max-w-md sm:max-w-4xl p-0 gap-0 overflow-hidden bg-white border-none shadow-2xl h-[90dvh] sm:h-[80vh] flex flex-col sm:flex-row rounded-xl sm:rounded-2xl">
+      <DialogContent aria-describedby={undefined} className="w-[95vw] sm:w-full max-w-md sm:max-w-4xl p-0 gap-0 overflow-hidden bg-white border-none shadow-2xl h-[90dvh] sm:h-[80vh] flex flex-col sm:flex-row rounded-xl sm:rounded-2xl">
         
         {/* Left Side - Image */}
         <div className="relative h-[35dvh] sm:h-full w-full sm:w-[55%] bg-white shrink-0 overflow-hidden">

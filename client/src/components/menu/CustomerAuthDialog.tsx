@@ -354,7 +354,7 @@ export function CustomerAuthDialog({ variant = 'default' }: CustomerAuthDialogPr
 
   return (
     <Dialog open={isAuthDialogOpen} onOpenChange={setAuthDialogOpen}>
-      <DialogContent className={cn(
+      <DialogContent aria-describedby={undefined} className={cn(
         "sm:max-w-[480px] p-0 overflow-hidden border-0 shadow-2xl gap-0 duration-200", // Faster dialog animation
         styles.contentBg
       )}>

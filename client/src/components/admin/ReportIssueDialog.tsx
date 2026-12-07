@@ -49,7 +49,7 @@ export function ReportIssueDialog() {
           Sorun Bildir
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>Sorun Bildir</DialogTitle>
         </DialogHeader>
