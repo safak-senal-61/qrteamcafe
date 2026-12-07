@@ -1,6 +1,7 @@
 name: QRDers Cloudflare Workers frontend check
 
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - "client/**"
