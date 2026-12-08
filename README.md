@@ -480,4 +480,4 @@ Lisans: AGPL-3.0 · Geliştirici: QR Team
 
 Bu proje GNU Affero Genel Kamu Lisansı v3 (AGPL-3.0) ile lisanslanmıştır. Telif hakkı (c) 2026 safak-senal-61 (QRders).
 
-AGPL, klasik açık kaynak lisanslarından farklı olarak ağ üzerinden hizmet veren türev çalışmaların da kaynak kodunun paylaşılmasını şart koşar. Yani kodu alıp kendi ürününüzde kullanabilirsiniz; ancak ürününüzü dağıtır veya ağ üzerinden sunarsanız, kendi kodunuzu da aynı lisansla açmanız gerekir. Ticari kullanım için farklı bir lisans anlaşması gerekiyorsa iletişime geçin.
+AGPL, klasik açık kaynak lisanslarından farklı olarak ağ üzerinden hizmet veren türev çalışmaların da kaynak kodunun paylaşılmasını şart koşar. Yani kodu alıp kendi ürününüzde kullanabilirsiniz; ancak ürününüzü dağıtır veya ağ üzerinden sunarsanız, kendi kodunuzu da aynı lisansla açmanız gerekir.
