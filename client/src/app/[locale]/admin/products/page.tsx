@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Reorder, AnimatePresence, motion } from 'framer-motion';
 import { 
   Plus, 
@@ -60,6 +60,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { CATEGORY_SUGGESTIONS, getProductSuggestions } from '@/constants/menu-suggestions';
+import { rankImages, tagsForCategory } from '@/lib/image-tags';
 import { devLog } from '@/lib/log';
 
 interface Category {
@@ -144,7 +145,7 @@ export default function MenuPage() {
   const [uploading, setUploading] = useState(false);
   const [imageSearch, setImageSearch] = useState('');
   const [imageResultCount, setImageResultCount] = useState(12);
-  const [imageCandidates, setImageCandidates] = useState<{ url: string; name: string }[]>([]);
+  const [galleryImages, setGalleryImages] = useState<{ url: string; name: string }[]>([]);
 
   const fetchData = useCallback(async () => {
     try {
@@ -211,8 +212,14 @@ export default function MenuPage() {
   }, [products, selectedCategoryId, searchTerm]);
 
   const selectedCategoryName = categories.find(c => c.id === productForm.categoryId)?.name || '';
-  const imageQueryRaw = imageSearch.trim() || productForm.name.trim() || selectedCategoryName.trim();
-  const imageQuery = imageQueryRaw.trim();
+  // Arama kutusu boşsa sunucudan tüm kütüphane çekilir, sıralama kategoriye göre
+  // istemci tarafında yapılır; böylece kategori adı serbest metin olsa da
+  // ("Sıcak İçecekler", "Sıcak İçecek" vb.) doğru görseller öne çıkar.
+  const imageQuery = imageSearch.trim();
+  const imageCandidates = useMemo(
+    () => rankImages(galleryImages, { categoryName: selectedCategoryName, productName: productForm.name }),
+    [galleryImages, selectedCategoryName, productForm.name]
+  );
 
   // Fetch gallery images from backend
   useEffect(() => {
@@ -231,18 +238,18 @@ export default function MenuPage() {
           const data = await res.json();
           // Backend returns relative URLs like /uploads/filename.jpg or absolute S3 URLs
           // We need to prepend API_URL only for relative paths
-          const candidates = data.map((img: { url: string; filename?: string }) => {
+          const candidates = data.map((img: { url: string; name?: string; filename?: string }) => {
             const fullUrl =
               img.url.startsWith('http://') || img.url.startsWith('https://')
                 ? img.url
                 : `${API_URL}${img.url}`;
-            return { url: fullUrl, name: prettifyFileName(img.filename || img.url) };
+            return { url: fullUrl, name: img.name || prettifyFileName(img.filename || img.url) };
           });
-          setImageCandidates(candidates);
+          setGalleryImages(candidates);
         }
       } catch (error) {
         devLog('Görsel kütüphanesi alınamadı:', error);
-        setImageCandidates([]);
+        setGalleryImages([]);
       }
     };
 
@@ -1227,7 +1234,16 @@ export default function MenuPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label>Önerilen Görseller</Label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Label>Önerilen Görseller</Label>
+                    {selectedCategoryName ? (
+                      <Badge variant="secondary" className="text-[11px] font-medium">
+                        {selectedCategoryName} kategorisine göre
+                      </Badge>
+                    ) : (
+                      <span className="text-[11px] text-muted-foreground">Kategori seçin, öneriler ona göre sıralanır</span>
+                    )}
+                  </div>
                   <div className="flex flex-col sm:flex-row gap-2">
                     <Input 
                       value={imageSearch}
@@ -1304,7 +1320,7 @@ export default function MenuPage() {
                     </>
                   ) : (
                     <p className="text-xs text-muted-foreground">
-                      {imageQuery ? 'Aranan kriterlere uygun görsel bulunamadı.' : 'Ürün adı girince veya arama yapınca öneriler görünecek.'}
+                      {imageQuery ? 'Aranan kriterlere uygun görsel bulunamadı.' : 'Görsel bulunamadı. Kütüphaneye yeni görsel yükleyebilirsiniz.'}
                     </p>
                   )}
                 </div>

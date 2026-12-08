@@ -336,7 +336,14 @@ export default function SettingsPage() {
         const fullLogoUrl = getFullUrl(data.logoUrl);
           
         setFormData(prev => ({ ...prev, logoUrl: fullLogoUrl }));
-        toast.success('Logo başarıyla yüklendi.');
+        toast.success('Logo kaydedildi.');
+        try {
+          const cached = localStorage.getItem('cafe_info');
+          const info = cached ? JSON.parse(cached) : {};
+          localStorage.setItem('cafe_info', JSON.stringify({ ...info, logoUrl: fullLogoUrl }));
+        } catch {
+          // ignore
+        }
         window.dispatchEvent(new Event('cafe-info-updated'));
       } else {
         toast.error('Logo yüklenirken hata oluştu.');
@@ -1099,7 +1106,8 @@ export default function SettingsPage() {
           <DialogHeader>
             <DialogTitle>{cropTarget === 'logo' ? 'Logoyu Düzenle' : 'Kapak Fotoğrafını Düzenle'}</DialogTitle>
             <DialogDescription>
-              {cropTarget === 'logo' ? 'Kare (1:1)' : 'Geniş (16:9)'} formatında kırpın.
+              {cropTarget === 'logo' ? 'Kare (1:1)' : 'Geniş (16:9)'} formatında kırpın. Onayladığınızda görsel
+              anında kaydedilir; ayrıca sayfayı kaydetmenize gerek yoktur.
             </DialogDescription>
           </DialogHeader>
           <div className="relative w-full h-80 bg-black/5 rounded-md overflow-hidden">
@@ -1135,7 +1143,7 @@ export default function SettingsPage() {
             <Button variant="outline" onClick={() => setIsCropperOpen(false)}>İptal</Button>
             <Button onClick={onCropSave} disabled={uploadingLogo || uploadingCover}>
               {(uploadingLogo || uploadingCover) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Kaydet ve Yükle
+              {cropTarget === 'logo' ? 'Logoyu Kaydet' : 'Kapağı Kaydet'}
             </Button>
           </DialogFooter>
         </DialogContent>

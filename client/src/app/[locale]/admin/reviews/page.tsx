@@ -73,7 +73,10 @@ export default function AdminReviewsPage() {
         console.warn('Reviews Page - No user found in localStorage');
       }
 
-      const res = await fetch(url);
+      const token = localStorage.getItem('token');
+      const res = await fetch(url, {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
       if (res.ok) {
         const data = await res.json();
         setReviews(data);
@@ -95,7 +98,7 @@ export default function AdminReviewsPage() {
     try {
       const res = await fetch(`${API_URL}/reviews/${id}/score`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` },
         body: JSON.stringify({ score }),
       });
 
@@ -120,7 +123,7 @@ export default function AdminReviewsPage() {
     try {
       const res = await fetch(`${API_URL}/reviews/${replyingReview.id}/reply`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` },
         body: JSON.stringify({ reply: replyText }),
       });
 
@@ -146,7 +149,7 @@ export default function AdminReviewsPage() {
     try {
       const res = await fetch(`${API_URL}/reviews/${id}/visibility`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` },
         body: JSON.stringify({ isVisible: !currentVisibility }),
       });
 
@@ -215,10 +218,10 @@ export default function AdminReviewsPage() {
                   <TableCell>
                     <div className="flex items-center gap-3">
                       <div className="relative w-10 h-10 rounded overflow-hidden bg-gray-100">
-                        {review.product.imageUrl ? (
+                        {review.product?.imageUrl ? (
                           <Image 
-                            src={getMediaUrl(review.product.imageUrl)} 
-                            alt={review.product.name}
+                            src={getMediaUrl(review.product?.imageUrl)} 
+                            alt={review.product?.name || 'Genel değerlendirme'}
                             fill
                             className="object-cover"
                           />
@@ -226,7 +229,7 @@ export default function AdminReviewsPage() {
                           <div className="w-full h-full flex items-center justify-center text-xs">IMG</div>
                         )}
                       </div>
-                      <span className="font-medium">{review.product.name}</span>
+                      <span className="font-medium">{review.product?.name || 'Genel değerlendirme'}</span>
                     </div>
                   </TableCell>
                   <TableCell>
@@ -317,10 +320,10 @@ export default function AdminReviewsPage() {
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-muted shrink-0">
-                    {review.product.imageUrl ? (
+                    {review.product?.imageUrl ? (
                       <Image 
-                        src={getMediaUrl(review.product.imageUrl)} 
-                        alt={review.product.name}
+                        src={getMediaUrl(review.product?.imageUrl)} 
+                        alt={review.product?.name || 'Genel değerlendirme'}
                         fill
                         className="object-cover"
                       />
@@ -329,7 +332,7 @@ export default function AdminReviewsPage() {
                     )}
                   </div>
                   <div>
-                    <h3 className="font-semibold text-sm line-clamp-1">{review.product.name}</h3>
+                    <h3 className="font-semibold text-sm line-clamp-1">{review.product?.name || 'Genel değerlendirme'}</h3>
                     <div className="text-xs text-muted-foreground">{review.customerName || 'Misafir'}</div>
                   </div>
                 </div>

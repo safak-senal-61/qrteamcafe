@@ -9,6 +9,7 @@ import supportRoutes from './routes/support';
 import statsRoutes from './routes/stats';
 import orderRoutes from './routes/orders';
 import waiterRoutes from './routes/waiter';
+import reviewRoutes from './routes/reviews';
 import { HttpError, type AppEnv } from './env';
 
 export { RealtimeHub } from './realtime';
@@ -93,6 +94,7 @@ app.route('/', supportRoutes);
 app.route('/', statsRoutes);
 app.route('/', orderRoutes);
 app.route('/', waiterRoutes);
+app.route('/', reviewRoutes);
 
 app.notFound((c) => c.json({ message: 'Endpoint bulunamadı', path: c.req.path }, 404));
 

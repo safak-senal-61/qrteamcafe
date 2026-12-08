@@ -2,7 +2,7 @@ import { Link, usePathname, useRouter } from '@/navigation';
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { cn } from '@/lib/utils';
-import { API_URL } from '@/lib/api';
+import { API_URL, getMediaUrl } from '@/lib/api';
 import {
   LayoutDashboard,
   UtensilsCrossed,
@@ -91,10 +91,9 @@ export function Sidebar({ compact = false }: { compact?: boolean }) {
       const cached = localStorage.getItem('cafe_info');
       if (cached) {
         const parsed = JSON.parse(cached);
-        // Ensure logoUrl is absolute
-        if (parsed.logoUrl && !parsed.logoUrl.startsWith('http')) {
-           parsed.logoUrl = `${API_URL}${parsed.logoUrl}`;
-        }
+        // /uploads/... gibi göreli yolları API adresine bağla; aksi halde site
+        // kökünde aranıp 404 dönüyordu.
+        parsed.logoUrl = parsed.logoUrl ? getMediaUrl(parsed.logoUrl) : '';
         return parsed;
       }
     }
@@ -119,7 +118,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }) {
           const data = await res.json();
           const newData = {
             name: data.name || 'Cafe Admin',
-            logoUrl: data.logoUrl || '',
+            logoUrl: data.logoUrl ? getMediaUrl(data.logoUrl) : '',
             plan: data.plan,
             trialEndsAt: data.trialEndsAt,
             subscriptionEndsAt: data.subscriptionEndsAt,

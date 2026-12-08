@@ -61,6 +61,22 @@ support.get('/issue-reports', requireAuth, requireCafeAdmin, async (c) => {
   return c.json(rows.map((row) => camelize(row)));
 });
 
+/** Bildirim kaydını siler: üst yönetici tümünü, işletme kendi kaydını. */
+support.delete('/issue-reports/:id', requireAuth, requireCafeAdmin, async (c) => {
+  const auth = c.get('auth')!;
+  const sql = getSql(c.env);
+  const id = c.req.param('id');
+
+  const rows = (await sql`select id, cafe_id from issue_reports where id = ${id} limit 1`) as any[];
+  if (!rows[0]) throw new HttpError(404, 'Bildirim bulunamadı');
+  if (auth.role !== 'SUPER_ADMIN' && rows[0].cafe_id !== auth.cafeId) {
+    throw new HttpError(403, 'Bu bildirimi silme yetkiniz yok');
+  }
+
+  await sql`delete from issue_reports where id = ${id}`;
+  return c.json({ ok: true });
+});
+
 /**
  * Kayıtlı kart listesi. Kartlar iyzico tarafında tutulduğu ve Worker'da iyzico
  * anahtarı olmadığı için burada yalnızca "kayıtlı kart yok" bilgisi dönüyoruz.
@@ -107,15 +123,23 @@ support.get('/products/gallery-images', requireAuth, async (c) => {
 /** Kütüphaneye yeni görsel ekleme. */
 support.post('/products/gallery-images', requireAuth, requireCafeAdmin, async (c) => {
   const form = await c.req.formData().catch(() => null);
-  const file = form?.get('file') as File | string | null;
-  if (!file || typeof file === 'string') throw new HttpError(400, 'Dosya bulunamadı');
 
-  const url = await saveMedia(c.env, file);
+  // İki kullanım biçimi var: dosya yükleme (`file`) veya hazır bir adres
+  // kaydetme (`url`, ör. site içindeki /gallery/... görselleri).
+  const file = form?.get('file') as File | string | null;
+  const providedUrl = String(form?.get('url') ?? '').trim();
+  if ((!file || typeof file === 'string') && !providedUrl) {
+    throw new HttpError(400, 'Dosya bulunamadı');
+  }
+
+  const hasFile = file instanceof File;
+  const url = hasFile ? await saveMedia(c.env, file as File) : providedUrl;
   const rawName = String(form?.get('name') ?? '').trim();
-  const name = rawName || file.name.replace(/\.[^.]+$/, '') || 'Görsel';
+  const originName = hasFile ? (file as File).name : providedUrl.split('/').pop() || 'gorsel.png';
+  const name = rawName || originName.replace(/\.[^.]+$/, '') || 'Görsel';
   const category = form?.get('category') ? String(form?.get('category')) : null;
   const id = crypto.randomUUID();
-  const filename = `${id.slice(0, 8)}-${file.name || 'gorsel.png'}`;
+  const filename = hasFile ? `${id.slice(0, 8)}-${originName}` : originName;
 
   const sql = getSql(c.env);
   const rows = (await sql`

@@ -8,7 +8,7 @@ import { Loader2, Menu, X, QrCode } from 'lucide-react';
 import { Sheet, SheetContent, SheetClose, SheetTrigger, SheetTitle } from '@/components/ui/sheet';
 import { PendingOrdersWidget } from '@/components/admin/PendingOrdersWidget';
 import { WaiterCallWidget } from '@/components/admin/WaiterCallWidget';
-import { API_URL, api } from '@/lib/api';
+import { API_URL, api, getMediaUrl } from '@/lib/api';
 import { AdminSocketProvider } from '@/providers/AdminSocketProvider';
 import { devLog, devWarn } from '@/lib/log';
 
@@ -22,6 +22,7 @@ export default function AdminLayout({
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [cafeName, setCafeName] = useState('');
+  const [cafeLogo, setCafeLogo] = useState('');
   
   const isAuthPage = pathname.includes('/admin/login') || pathname.includes('/admin/register');
   const isSuperAdmin = pathname.startsWith('/admin/super');
@@ -29,11 +30,21 @@ export default function AdminLayout({
   useEffect(() => {
     try {
       const cached = localStorage.getItem('cafe_info');
-      if (cached) setCafeName(JSON.parse(cached)?.name || '');
+      if (cached) {
+        const info = JSON.parse(cached);
+        setCafeName(info?.name || '');
+        setCafeLogo(info?.logoUrl ? getMediaUrl(info.logoUrl) : '');
+      }
     } catch {
       // ignore
     }
   }, []);
+
+  // Sekme başlığı her zaman işletmenin adı olsun (sayfa adı değil).
+  useEffect(() => {
+    if (isAuthPage || isSuperAdmin) return;
+    if (cafeName) document.title = cafeName;
+  }, [cafeName, pathname, isAuthPage, isSuperAdmin]);
 
   const applyTheme = useCallback((cafe: { themeConfig?: string; brandColor?: string }) => {
     if (cafe?.themeConfig) {
@@ -73,6 +84,26 @@ export default function AdminLayout({
           if (res.status === 200) {
             const cafe = res.data;
             applyTheme(cafe);
+
+            if (cafe?.name) setCafeName(cafe.name);
+            const logo = cafe?.logoUrl ? getMediaUrl(cafe.logoUrl) : '';
+            setCafeLogo(logo);
+
+            try {
+              localStorage.setItem(
+                'cafe_info',
+                JSON.stringify({
+                  name: cafe?.name || '',
+                  logoUrl: logo || '',
+                  plan: cafe?.plan,
+                  trialEndsAt: cafe?.trialEndsAt,
+                  subscriptionEndsAt: cafe?.subscriptionEndsAt,
+                  isSubscriptionActive: cafe?.isSubscriptionActive,
+                }),
+              );
+            } catch {
+              // ignore quota errors
+            }
 
             // Subscription Check (Skip for Super Admin)
             if (user.role !== 'SUPER_ADMIN') {
@@ -259,7 +290,13 @@ export default function AdminLayout({
             </Sheet>
 
             <div className="flex min-w-0 flex-1 items-center gap-2">
-              <Image src="/logo/logo.svg" alt="" width={26} height={26} className="h-6 w-6 shrink-0 object-contain" unoptimized />
+              {cafeLogo ? (
+                <span className="relative h-6 w-6 shrink-0 overflow-hidden rounded-full border border-border">
+                  <Image src={cafeLogo} alt="" fill className="object-cover" unoptimized />
+                </span>
+              ) : (
+                <Image src="/logo/logo.svg" alt="" width={26} height={26} className="h-6 w-6 shrink-0 object-contain" unoptimized />
+              )}
               <span className="truncate text-[13px] font-semibold text-foreground">
                 {cafeName || 'Yönetim'}
               </span>
