@@ -52,8 +52,6 @@ export function CafeReviewsSection({ cafeId }: { cafeId: string }) {
   if (loading) return null;
   if (!data || data.reviews.length === 0) return null;
 
-  const visible = data.reviews.filter((review) => review.comment.trim() !== '');
-
   return (
     <section id="yorumlar" className="mx-auto w-full max-w-5xl px-4 pb-24 pt-10">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
@@ -75,13 +73,8 @@ export function CafeReviewsSection({ cafeId }: { cafeId: string }) {
         </div>
       </div>
 
-      {visible.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-gray-200 bg-white p-6 text-sm text-muted-foreground">
-          Henüz yazılı yorum yok. Puanlar yukarıdaki ortalamaya yansıyor.
-        </p>
-      ) : (
-        <div className="grid gap-3 md:grid-cols-2">
-          {visible.map((review) => (
+      <div className="grid gap-3 md:grid-cols-2">
+          {data.reviews.map((review) => (
             <article key={review.id} className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
               <div className="mb-2 flex items-center justify-between gap-3">
                 <div className="min-w-0">
@@ -102,7 +95,11 @@ export function CafeReviewsSection({ cafeId }: { cafeId: string }) {
                   ))}
                 </div>
               </div>
-              <p className="text-sm leading-relaxed text-gray-700">{review.comment}</p>
+              {review.comment.trim() ? (
+                <p className="text-sm leading-relaxed text-gray-700">{review.comment}</p>
+              ) : (
+                <p className="text-sm italic text-muted-foreground">Puan verdi, yorum yazmadı.</p>
+              )}
               {review.adminReply && (
                 <div className="mt-3 flex gap-2 rounded-xl bg-primary/5 p-3 text-xs text-gray-700">
                   <Quote className="h-3.5 w-3.5 shrink-0 text-primary" />
@@ -111,8 +108,7 @@ export function CafeReviewsSection({ cafeId }: { cafeId: string }) {
               )}
             </article>
           ))}
-        </div>
-      )}
+      </div>
     </section>
   );
 }
