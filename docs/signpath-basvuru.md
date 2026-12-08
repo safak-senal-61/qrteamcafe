@@ -4,7 +4,7 @@ Amaç: Windows exe'sini ücretsiz imzalatmak. Şartlar: https://signpath.org/ter
 
 ## Hazır olanlar
 - Herkese açık depo: https://github.com/safak-senal-61/qrteamcafe
-- OSI onaylı lisans: MIT (`LICENSE`)
+- OSI onaylı lisans: AGPL-3.0 (`LICENSE`)
 - Derleme GitHub Actions ile yapılıyor: `.github/workflows/pos-bridge-release.yml`
 - Sürüm notları: `pos-bridge/CHANGELOG.md`
 
