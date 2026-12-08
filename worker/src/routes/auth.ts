@@ -11,8 +11,8 @@ const auth = new Hono<AppEnv>();
 let authSchemaReady = false;
 
 /** Oturum tablosu ve 2FA kolonları eski şemada yok; ilk kullanımda eklenir. */
-async function ensureAuthSchema(sql: any) {
-  if (authSchemaReady) return;
+async function ensureAuthSchema(sql: any): Promise<boolean> {
+  if (authSchemaReady) return true;
   const results = await Promise.allSettled([
     sql`create table if not exists auth_sessions (
       id uuid primary key default gen_random_uuid(),
@@ -30,10 +30,12 @@ async function ensureAuthSchema(sql: any) {
   ]);
   const failed = results.filter((result) => result.status === 'rejected');
   if (failed.length) {
+    // Şema hazırlanamazsa giriş yine çalışsın; oturum kaydı bir sonraki denemede oluşur.
     console.error('Oturum/2FA şeması hazırlanamadı', failed.map((f: any) => String(f.reason)));
-    throw new HttpError(503, 'Güvenlik ayarları tablosu hazır değil. Lütfen tekrar deneyin.');
+    return false;
   }
   authSchemaReady = true;
+  return true;
 }
 
 /** User-Agent başlığından kısa cihaz etiketi üretir. */
@@ -329,7 +331,7 @@ auth.post('/auth/login', async (c) => {
   if (!valid) throw new HttpError(401, 'E-posta veya şifre hatalı');
   if (!admin.is_active) throw new HttpError(403, 'Hesabınız devre dışı');
 
-  await ensureAuthSchema(sql);
+  const sessionsReady = await ensureAuthSchema(sql);
 
   if (admin.is_two_factor_enabled) {
     const code = String(body?.twoFactorCode ?? '').trim();
@@ -347,11 +349,18 @@ auth.post('/auth/login', async (c) => {
   const cafes = (await sql`select id, name, slug from cafes where id = ${admin.cafe_id} limit 1`) as any[];
   const cafe = cafes[0] ? camelize(cafes[0]) : null;
 
-  const sessionId = await createSession(sql, c, admin.id, 'CAFE_ADMIN');
+  let sessionId: string | null = null;
+  if (sessionsReady) {
+    try {
+      sessionId = await createSession(sql, c, admin.id, 'CAFE_ADMIN');
+    } catch (error) {
+      console.error('Oturum kaydı oluşturulamadı', String(error));
+    }
+  }
 
   const token = await signToken(c.env.JWT_SECRET, {
     sub: admin.id,
-    sid: sessionId,
+    ...(sessionId ? { sid: sessionId } : {}),
     email: admin.email,
     role: 'CAFE_ADMIN',
     cafeId: admin.cafe_id,
@@ -402,7 +411,9 @@ auth.get('/auth/me', requireAuth, async (c) => {
 auth.get('/auth/sessions', requireAuth, async (c) => {
   const current = c.get('auth')!;
   const sql = getSql(c.env);
-  await ensureAuthSchema(sql);
+  if (!(await ensureAuthSchema(sql))) {
+    throw new HttpError(503, 'Oturum tablosu hazır değil. Lütfen tekrar deneyin.');
+  }
 
   const rows = (await sql`
     select id, device, ip, created_at, last_active_at
@@ -428,7 +439,9 @@ auth.get('/auth/sessions', requireAuth, async (c) => {
 auth.delete('/auth/sessions/:id', requireAuth, async (c) => {
   const current = c.get('auth')!;
   const sql = getSql(c.env);
-  await ensureAuthSchema(sql);
+  if (!(await ensureAuthSchema(sql))) {
+    throw new HttpError(503, 'Oturum tablosu hazır değil. Lütfen tekrar deneyin.');
+  }
 
   const id = String(c.req.param('id') ?? '');
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, 'Geçersiz oturum kimliği.');
@@ -447,7 +460,9 @@ auth.delete('/auth/sessions/:id', requireAuth, async (c) => {
 auth.delete('/auth/sessions', requireAuth, async (c) => {
   const current = c.get('auth')!;
   const sql = getSql(c.env);
-  await ensureAuthSchema(sql);
+  if (!(await ensureAuthSchema(sql))) {
+    throw new HttpError(503, 'Oturum tablosu hazır değil. Lütfen tekrar deneyin.');
+  }
 
   const rows = (await sql`
     update auth_sessions set revoked_at = now()
@@ -465,7 +480,9 @@ auth.post('/auth/2fa/generate', requireAuth, async (c) => {
   const current = c.get('auth')!;
   if (current.role !== 'CAFE_ADMIN') throw new HttpError(403, 'Bu işlem yalnızca işletme yöneticileri için.');
   const sql = getSql(c.env);
-  await ensureAuthSchema(sql);
+  if (!(await ensureAuthSchema(sql))) {
+    throw new HttpError(503, 'Güvenlik ayarları tablosu hazır değil. Lütfen tekrar deneyin.');
+  }
 
   const rows = (await sql`
     select id, email, is_two_factor_enabled from cafe_admins where id = ${current.sub} limit 1
@@ -490,7 +507,9 @@ auth.post('/auth/2fa/enable', requireAuth, async (c) => {
   if (!/^\d{6}$/.test(code)) throw new HttpError(400, '6 haneli doğrulama kodunu girin.');
 
   const sql = getSql(c.env);
-  await ensureAuthSchema(sql);
+  if (!(await ensureAuthSchema(sql))) {
+    throw new HttpError(503, 'Güvenlik ayarları tablosu hazır değil. Lütfen tekrar deneyin.');
+  }
   const rows = (await sql`
     select two_factor_secret from cafe_admins where id = ${current.sub} limit 1
   `) as any[];
@@ -509,7 +528,9 @@ auth.post('/auth/2fa/disable', requireAuth, async (c) => {
   const current = c.get('auth')!;
   if (current.role !== 'CAFE_ADMIN') throw new HttpError(403, 'Bu işlem yalnızca işletme yöneticileri için.');
   const sql = getSql(c.env);
-  await ensureAuthSchema(sql);
+  if (!(await ensureAuthSchema(sql))) {
+    throw new HttpError(503, 'Güvenlik ayarları tablosu hazır değil. Lütfen tekrar deneyin.');
+  }
 
   await sql`
     update cafe_admins set is_two_factor_enabled = false, two_factor_secret = null
