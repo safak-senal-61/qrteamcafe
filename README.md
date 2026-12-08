@@ -141,6 +141,7 @@ qrders/
 ├── worker/            # Hono tabanlı üretim API'si (Cloudflare Worker + Durable Objects)
 ├── server/            # NestJS + Prisma (legacy/yerel referans, üretimde kullanılmıyor)
 ├── mobile/            # Expo tabanlı mobil istemci (deneysel)
+├── pos-bridge/        # Kafe bilgisayarında çalışan yerel POS köprüsü (tek dosya uygulama)
 ├── docs/              # Ek dokümantasyon
 └── .github/workflows/ # Worker dağıtımı ve tip kontrolü
 ```
@@ -268,6 +269,26 @@ npx expo start
 | `EMAIL_DOMAIN` | Cafe Maili: yönlendirme alan adı, varsayılan `qrders.com.tr` |
 
 Cafe Maili kurulumu için ayrıntılı rehber: [docs/email-routing.md](docs/email-routing.md).
+
+---
+
+## POS Entegrasyonu
+
+Kafe ve restoranların mevcut fiziksel POS cihazına adisyon tutarı gönderme.
+Dört seviyeli model: sağlayıcı bulut API'si → yerel köprü (PAX / Ingenico /
+GMP-3) → manuel onay → sanal POS.
+
+| Belge | Kime |
+| --- | --- |
+| [docs/pos-entegrasyon.md](docs/pos-entegrasyon.md) | Genel bakış, mimari, seviyeler, güvenlik |
+| [docs/pos-kafe-kurulum.md](docs/pos-kafe-kurulum.md) | Kafe yöneticisi: adım adım kurulum |
+| [docs/pos-uyumluluk-matrisi.md](docs/pos-uyumluluk-matrisi.md) | Model bazlı uyumluluk + kanıt etiketleri |
+| [docs/pos-saglayici-sorulari.md](docs/pos-saglayici-sorulari.md) | Sağlayıcılara gönderilecek e-posta şablonları |
+| [docs/pos-yapilacaklar.md](docs/pos-yapilacaklar.md) | Proje sahibinin yapacağı işler |
+
+Köprü uygulaması: [`pos-bridge/`](pos-bridge/README.md) — `127.0.0.1:4777`
+üzerinde dinler, kart verisi taşımaz, `simulator` / `manual` / `pax` /
+`ingenico` / `gmp3` adaptörlerini içerir.
 
 ### Arayüz (`qrders-web`)
 
