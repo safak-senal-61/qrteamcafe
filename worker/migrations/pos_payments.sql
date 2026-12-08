@@ -79,6 +79,25 @@ create table if not exists pos_terminals (
 create unique index if not exists pos_terminals_cafe_label_uq
   on pos_terminals (cafe_id, label);
 
+-- Köprü ajanı anahtarları: JWT'nin kendisi saklanmaz, yalnızca SHA-256 özeti
+-- ve maskeli önizlemesi tutulur. Panel yenilendiğinde anahtar kaybolmaz,
+-- tam hali bir kez gösterilir, iptal edilebilir.
+create table if not exists pos_agent_tokens (
+  id uuid primary key default gen_random_uuid(),
+  cafe_id uuid not null,
+  token_hash text not null,
+  preview text not null,
+  expires_at timestamptz not null,
+  revoked_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists pos_agent_tokens_cafe_idx
+  on pos_agent_tokens (cafe_id, created_at desc);
+
+create index if not exists pos_agent_tokens_hash_idx
+  on pos_agent_tokens (cafe_id, token_hash);
+
 create table if not exists webhook_deliveries (
   id uuid primary key default gen_random_uuid(),
   provider text not null,

@@ -112,8 +112,13 @@ köprü `127.0.0.1:4777` üzerinden kasadaki panelden çalışmaya devam eder.
 
 1. Köprüyü kurup açın (`pos-bridge-v*` sürümü, `baslat.bat` / `baslat.command`).
 2. Ayar sayfası: <http://127.0.0.1:4778>
-3. Panelde `POS Kurulum` sayfasına girin, **Bulut ajanı** bölümünden
-   **İşletme kimliği** ve **Ajan anahtarı** alın (anahtar 7 gün geçerlidir).
+3. Panelde `POS Kurulum` sayfasına girin, **Bulut ajanı** bölümünde
+   **İşletme kimliği**ni ve **Ajan anahtarı oluştur** ile üretilen anahtarı alın
+   (anahtar 7 gün geçerlidir). Anahtarın tamamı yalnızca oluşturulduğu anda görünür
+   ve o an kopyalanabilir; sayfa yenilendiğinde yalnızca `eyJhbGciO…f3k2` biçiminde
+   kısaltılmış hali görünür, tamamı bir daha okunamaz. Köprüye yapıştırmak için
+   gerekiyorsa **Yeni anahtar oluştur** deyin (eskisi geçersiz olur), iptal için
+   **Anahtarı sil** kullanın.
 4. Ayar sayfasında **Buluta bağlan** anahtarını açın, sunucu adresini
    (`wss://api.qrders.com.tr`) ve iki bilgiyi girin, **Bulut ayarlarını kaydet**.
 5. Durum satırı **Bağlı** olmalı. Değilse:
@@ -124,8 +129,10 @@ köprü `127.0.0.1:4777` üzerinden kasadaki panelden çalışmaya devam eder.
 6. **Yeniden bağlan** düğmesi bağlantıyı yeniden kurar (ayarları değiştirmeden).
 
 Anahtar `bridge.config.json` içinde düz metin durur; ayar sayfasında yalnızca son
-dört karakteri gösterilir. Bilgisayarı paylaşıyorsanız kasa kullanıcısına kısıtlı
-Windows hesabı verin.
+dört karakteri gösterilir. Sunucuda anahtarın kendisi değil SHA-256 özeti ve maskeli
+biçimi saklanır (`pos_agent_tokens` tablosu); **Anahtarı sil** dediğinizde köprü o
+anahtarla bir daha bağlanamaz ve `401 Ajan anahtarı iptal edilmiş` alır.
+Bilgisayarı paylaşıyorsanız kasa kullanıcısına kısıtlı Windows hesabı verin.
 
 ---
 
@@ -173,6 +180,8 @@ Object üzerinden gerçek komut döngüsü ve zamanlanmış görevin canlı veri
   sorgulama protokolü (PAX/Ingenico/GMP-3) adaptör bazında henüz yok.
 - Ajan token'ı 7 gün geçerli; süre bitince köprü yeniden bağlanamaz ve ayar
   sayfası bunu gösterir. Otomatik yenileme yok — panelden yeni anahtar alınır.
+- Panelde aynı anda tek geçerli anahtar tutulur: yeni anahtar oluşturmak eskisini
+  iptal eder, böylece kaybolan bir anahtarın köprüde açık kalması önlenir.
 
 ---
 

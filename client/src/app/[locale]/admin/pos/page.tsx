@@ -10,12 +10,14 @@ import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import {
   BookOpen,
+  Copy,
   CreditCard,
   Loader2,
   Plug,
   Save,
   Send,
   ShieldCheck,
+  Trash2,
   Wifi,
   WifiOff,
 } from 'lucide-react';
@@ -75,8 +77,14 @@ export default function PosIntegrationPage() {
   const [amount, setAmount] = useState('');
   const [sending, setSending] = useState(false);
   const [lastResult, setLastResult] = useState<string | null>(null);
+  // `agentToken` yalnızca anahtar oluşturulduğu anda dolu olur: tam anahtar
+  // sayfa yenilendiğinde geri gelmez, yerine maskeli önizleme gösterilir.
   const [agentToken, setAgentToken] = useState<string | null>(null);
+  const [agentMeta, setAgentMeta] = useState<{ preview: string; createdAt: string; expiresAt: string } | null>(
+    null,
+  );
   const [agentLoading, setAgentLoading] = useState(false);
+  const [agentDeleting, setAgentDeleting] = useState(false);
 
   useEffect(() => {
     const userStr = localStorage.getItem('user');
@@ -123,6 +131,32 @@ export default function PosIntegrationPage() {
     };
 
     load();
+    return () => {
+      alive = false;
+    };
+  }, [cafeId]);
+
+  // Mevcut ajan anahtarının yalnızca maskeli bilgisi gelir; tam anahtar dönmez.
+  useEffect(() => {
+    if (!cafeId) return;
+    let alive = true;
+
+    api
+      .get('/payments/agent-token')
+      .then((res) => {
+        if (!alive) return;
+        const active = res.data?.active;
+        setAgentMeta(
+          active
+            ? { preview: active.preview, createdAt: active.createdAt, expiresAt: active.expiresAt }
+            : null,
+        );
+      })
+      .catch((error) => {
+        console.error(error);
+        if (alive) setAgentMeta(null);
+      });
+
     return () => {
       alive = false;
     };
@@ -474,12 +508,121 @@ export default function PosIntegrationPage() {
                     toast.success('Ajan anahtarı kopyalandı.');
                   }}
                 >
+                  <Copy className="mr-2 h-4 w-4" />
                   Kopyala
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">
-                Bu anahtar yalnızca bu işletmenin köprüsünü bağlar. Süresi dolunca yeni anahtar üretin.
+                Bu anahtarın tamamı yalnızca şimdi görünüyor; sayfayı yenilediğinizde kısaltılmış hali
+                görünür. Köprünün ayar sayfasına yapıştırdıktan sonra buradan kopyalayamazsınız.
               </p>
+              <Button
+                type="button"
+                variant="ghost"
+                className="text-destructive hover:text-destructive"
+                disabled={agentDeleting}
+                onClick={async () => {
+                  if (!confirm('Ajan anahtarı silinsin mi? Köprü bu anahtarla bir daha bağlanamaz.')) return;
+                  setAgentDeleting(true);
+                  try {
+                    await api.delete('/payments/agent-token');
+                    setAgentToken(null);
+                    setAgentMeta(null);
+                    toast.success('Ajan anahtarı silindi.');
+                  } catch (error) {
+                    console.error(error);
+                    toast.error('Ajan anahtarı silinemedi.');
+                  } finally {
+                    setAgentDeleting(false);
+                  }
+                }}
+              >
+                {agentDeleting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                <Trash2 className="mr-2 h-4 w-4" />
+                Anahtarı sil
+              </Button>
+            </div>
+          ) : agentMeta ? (
+            <div className="space-y-2">
+              <Label className="text-xs text-muted-foreground">Ajan anahtarı (7 gün geçerli)</Label>
+              <div className="rounded-xl border border-gray-100 bg-gray-50/60 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs">{agentMeta.preview}</span>
+                  <Badge variant="outline" className="gap-1 text-xs">
+                    <ShieldCheck className="h-3 w-3" />
+                    Kayıtlı
+                  </Badge>
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Son geçerlilik: {new Date(agentMeta.expiresAt).toLocaleString('tr-TR')}
+                </p>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Anahtarın tamamı güvenlik için yalnızca oluşturulduğu anda gösterilir. Köprüye yapıştırmak
+                için yeni bir anahtar oluşturun; yeni anahtar eskisini geçersiz kılar.
+              </p>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={agentLoading || agentDeleting}
+                  onClick={async () => {
+                    if (
+                      !confirm(
+                        'Yeni anahtar oluşturulsun mu? Mevcut anahtar geçersiz olur ve köprü yeniden bağlanana kadar ödeme alamaz.',
+                      )
+                    )
+                      return;
+                    setAgentLoading(true);
+                    try {
+                      const res = await api.post('/payments/agent-token');
+                      setAgentToken(res.data?.token ?? null);
+                      setAgentMeta(
+                        res.data?.preview
+                          ? {
+                              preview: res.data.preview,
+                              createdAt: res.data.createdAt,
+                              expiresAt: res.data.expiresAt,
+                            }
+                          : null,
+                      );
+                      toast.success('Yeni ajan anahtarı oluşturuldu.');
+                    } catch (error) {
+                      console.error(error);
+                      toast.error('Ajan anahtarı oluşturulamadı.');
+                    } finally {
+                      setAgentLoading(false);
+                    }
+                  }}
+                >
+                  {agentLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  Yeni anahtar oluştur
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="text-destructive hover:text-destructive"
+                  disabled={agentDeleting || agentLoading}
+                  onClick={async () => {
+                    if (!confirm('Ajan anahtarı silinsin mi? Köprü bu anahtarla bir daha bağlanamaz.')) return;
+                    setAgentDeleting(true);
+                    try {
+                      await api.delete('/payments/agent-token');
+                      setAgentMeta(null);
+                      toast.success('Ajan anahtarı silindi.');
+                    } catch (error) {
+                      console.error(error);
+                      toast.error('Ajan anahtarı silinemedi.');
+                    } finally {
+                      setAgentDeleting(false);
+                    }
+                  }}
+                >
+                  {agentDeleting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  Anahtarı sil
+                </Button>
+              </div>
             </div>
           ) : (
             <Button
@@ -491,6 +634,15 @@ export default function PosIntegrationPage() {
                 try {
                   const res = await api.post('/payments/agent-token');
                   setAgentToken(res.data?.token ?? null);
+                  setAgentMeta(
+                    res.data?.preview
+                      ? {
+                          preview: res.data.preview,
+                          createdAt: res.data.createdAt,
+                          expiresAt: res.data.expiresAt,
+                        }
+                      : null,
+                  );
                   toast.success('Ajan anahtarı oluşturuldu.');
                 } catch (error) {
                   console.error(error);

@@ -4,6 +4,10 @@ import { Hono } from 'hono';
 import payments from '../src/routes/payments';
 import { signToken } from '../src/auth';
 import { HttpError } from '../src/env';
+import {
+  MemoryAgentTokenStore,
+  setAgentTokenStoreFactory,
+} from '../src/payments/agentToken';
 
 /**
  * Ödeme uçlarının yetki zinciri.
@@ -43,6 +47,10 @@ async function token(overrides: Record<string, unknown> = {}) {
 
 const call = (path: string, init: RequestInit = {}) =>
   app.request(path, init, env as any);
+
+// Ajan anahtarı uçları veritabanına yazar; testte bellek içi depo kullanılır.
+const memoryAgentTokens = new MemoryAgentTokenStore();
+setAgentTokenStoreFactory(() => memoryAgentTokens);
 
 test('ajan token ucu tokensiz istekte 401 döner', async () => {
   const res = await call('/payments/agent-token', { method: 'POST' });
@@ -87,4 +95,83 @@ test('mutabakat ucu yönetici rolüne kapalı', async () => {
     headers: { Authorization: `Bearer ${jwt}` },
   });
   assert.equal(res.status, 403);
+});
+
+test('oluşturulan anahtarın tamamı bir kez döner, önizleme maskelidir', async () => {
+  const jwt = await token();
+  const res = await call('/payments/agent-token', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${jwt}` },
+  });
+  const body = (await res.json()) as any;
+  assert.ok(body.token, 'tam token dönmeli');
+  assert.ok(body.preview?.includes('…'), 'önizleme kısaltılmış olmalı');
+  assert.ok(!body.preview.includes(body.token), 'önizleme tam anahtarı içermemeli');
+  assert.ok(body.expiresAt, 'son geçerlilik dönmeli');
+});
+
+test('anahtar yenilemede kaybolmaz: GET yalnızca maskeli bilgi döner', async () => {
+  const jwt = await token();
+  await call('/payments/agent-token', { method: 'POST', headers: { Authorization: `Bearer ${jwt}` } });
+
+  const res = await call('/payments/agent-token', {
+    headers: { Authorization: `Bearer ${jwt}` },
+  });
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as any;
+  assert.ok(body.active, 'kayıtlı anahtar görünmeli');
+  assert.ok(body.active.preview.includes('…'), 'maskeli önizleme dönmeli');
+  assert.equal(body.active.token, undefined, 'tam token dönmemeli');
+});
+
+test('yeni anahtar eskisini geçersiz kılar (tek geçerli anahtar kalır)', async () => {
+  const jwt = await token();
+  await call('/payments/agent-token', { method: 'POST', headers: { Authorization: `Bearer ${jwt}` } });
+  const second = await call('/payments/agent-token', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${jwt}` },
+  });
+  assert.equal(second.status, 200);
+
+  const list = await call('/payments/agent-token', { headers: { Authorization: `Bearer ${jwt}` } });
+  const body = (await list.json()) as any;
+  assert.ok(body.active, 'tek bir geçerli anahtar kalmalı');
+  const all = await memoryAgentTokens.listActive('cafe-1');
+  assert.equal(all.length, 1, 'aynı anda yalnızca bir geçerli anahtar olmalı');
+});
+
+test('anahtar silinebilir, sonrasında kayıt kalmaz', async () => {
+  const jwt = await token({ cafeId: 'cafe-sil' });
+  await call('/payments/agent-token', { method: 'POST', headers: { Authorization: `Bearer ${jwt}` } });
+
+  const del = await call('/payments/agent-token', {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${jwt}` },
+  });
+  assert.equal(del.status, 200);
+
+  const res = await call('/payments/agent-token', { headers: { Authorization: `Bearer ${jwt}` } });
+  const body = (await res.json()) as unknown as { active: unknown };
+  assert.equal(body.active, null, 'silindikten sonra kayıt görünmemeli');
+});
+
+test('iptal edilmiş anahtar WebSocket ucundan reddedilir', async () => {
+  const jwt = await token({ cafeId: 'cafe-iptal' });
+  const created = await call('/payments/agent-token', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${jwt}` },
+  });
+  const { token: agentToken } = (await created.json()) as any;
+
+  await call('/payments/agent-token', {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${jwt}` },
+  });
+
+  const ws = await call(
+    `/pos/agent/ws?cafeId=cafe-iptal&token=${encodeURIComponent(agentToken)}`,
+  );
+  assert.equal(ws.status, 401);
+  const body = (await ws.json()) as any;
+  assert.match(body.message, /iptal/i);
 });

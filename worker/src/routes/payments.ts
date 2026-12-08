@@ -3,6 +3,7 @@ import { getSql } from '../db';
 import { requireAuth, requireCafeAdmin, signToken, verifyToken } from '../auth';
 import { HttpError, type AppEnv } from '../env';
 import { DurableAgentClient } from '../payments/agent';
+import { hashAgentToken, maskAgentToken, resolveAgentTokenStore } from '../payments/agentToken';
 import {
   confirmManualAttempt,
   getProvider,
@@ -204,9 +205,30 @@ payments.delete('/pos/terminals/:id', requireAuth, requireCafeAdmin, async (c) =
   return c.json({ ok: true });
 });
 
+const AGENT_TOKEN_DAYS = 7;
+
+/** Panelde gösterilecek mevcut anahtar bilgisi (tam anahtar asla dönmez). */
+payments.get('/payments/agent-token', requireAuth, requireCafeAdmin, async (c) => {
+  const auth = c.get('auth')!;
+  const cafeId = auth.cafeId;
+  if (!cafeId) throw new HttpError(400, 'cafeId gerekli');
+
+  const store = await resolveAgentTokenStore(c.env);
+  const [active] = await store.listActive(cafeId);
+  return c.json({
+    cafeId,
+    wsPath: '/pos/agent/ws',
+    expiresInDays: AGENT_TOKEN_DAYS,
+    active: active
+      ? { preview: active.preview, createdAt: active.createdAt, expiresAt: active.expiresAt }
+      : null,
+  });
+});
+
 /**
  * Köprü ajanı için uzun ömürlü token. Token yalnızca kendi işletmesinin
- * ajan odasına bağlanabilir.
+ * ajan odasına bağlanabilir. Tam token yalnızca bu yanıtta bir kez döner;
+ * veritabanında özeti ve maskeli biçimi saklanır, yeni anahtar eskisini iptal eder.
  */
 payments.post('/payments/agent-token', requireAuth, requireCafeAdmin, async (c) => {
   const auth = c.get('auth')!;
@@ -220,7 +242,36 @@ payments.post('/payments/agent-token', requireAuth, requireCafeAdmin, async (c) 
     cafeId,
     sid: `agent:${cafeId}`,
   });
-  return c.json({ token, wsPath: '/pos/agent/ws', expiresInDays: 7 });
+
+  const store = await resolveAgentTokenStore(c.env);
+  await store.revokeAll(cafeId);
+  const expiresAt = new Date(Date.now() + AGENT_TOKEN_DAYS * 24 * 60 * 60 * 1000);
+  const record = await store.create({
+    cafeId,
+    tokenHash: await hashAgentToken(token),
+    preview: maskAgentToken(token),
+    expiresAt,
+  });
+
+  return c.json({
+    token,
+    preview: record.preview,
+    createdAt: record.createdAt,
+    expiresAt: record.expiresAt,
+    wsPath: '/pos/agent/ws',
+    expiresInDays: AGENT_TOKEN_DAYS,
+  });
+});
+
+/** Anahtarı iptal eder: köprü bir daha bu anahtarla bağlanamaz. */
+payments.delete('/payments/agent-token', requireAuth, requireCafeAdmin, async (c) => {
+  const auth = c.get('auth')!;
+  const cafeId = auth.cafeId;
+  if (!cafeId) throw new HttpError(400, 'cafeId gerekli');
+
+  const store = await resolveAgentTokenStore(c.env);
+  const revoked = await store.revokeAll(cafeId);
+  return c.json({ ok: true, revoked });
 });
 
 /** Köprünün dışa doğru açtığı WebSocket. */
@@ -237,6 +288,16 @@ payments.get('/pos/agent/ws', async (c) => {
   }
   if (auth.cafeId !== cafeId) {
     return c.json({ message: 'Token bu işletmeye ait değil' }, 403);
+  }
+
+  // İmza geçerli olsa da anahtar iptal edilmiş veya süresi dolmuş olabilir.
+  const tokenStore = await resolveAgentTokenStore(c.env);
+  const record = await tokenStore.findByHash(cafeId, await hashAgentToken(token));
+  if (!record) {
+    return c.json(
+      { message: 'Ajan anahtarı iptal edilmiş veya süresi dolmuş. Panelden yeni anahtar oluşturun.' },
+      401,
+    );
   }
 
   const stub = c.env.AGENTS.get(c.env.AGENTS.idFromName(cafeId));
