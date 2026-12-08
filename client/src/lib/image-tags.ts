@@ -122,10 +122,11 @@ export const tagsForCategory = (categoryName: string): string[] => {
 
   const add = (...values: string[]) => values.forEach((v) => tags.add(v));
 
-  if (/(sicak|cay|kahve|cafe|espresso)/.test(text) && /(icecek|kahve|cay)/.test(text)) add('sicak-icecek');
-  if (/sicak/.test(text) && /icecek/.test(text)) add('sicak-icecek');
-  if (/soguk/.test(text) || /icecek/.test(text)) add('soguk-icecek');
-  if (/kahve/.test(text)) add('sicak-icecek');
+  const hotOnly = /sicak/.test(text);
+  const coldOnly = /soguk/.test(text);
+  if (hotOnly) add('sicak-icecek');
+  if (coldOnly) add('soguk-icecek');
+  if (/kahve|cafe|espresso/.test(text)) add('sicak-icecek');
   if (/cay/.test(text)) add('sicak-icecek');
   if (/tatli|dessert|pasta|kek/.test(text)) add('tatli');
   if (/firin|pastane|borek|hamur/.test(text)) add('firin');
@@ -141,7 +142,8 @@ export const tagsForCategory = (categoryName: string): string[] => {
   if (/vegan|vejetaryen|vegetarian/.test(text)) add('vegan');
   if (/cocuk|kids/.test(text)) add('cocuk');
   if (/alkol|bar|kokteyl/.test(text)) add('alkol/bar');
-  if (/icecek|drink|mesrubat/.test(text)) add('sicak-icecek', 'soguk-icecek');
+  // Yalnızca "İçecekler" gibi genel bir kategori ise iki grubu birlikte göster.
+  if (/icecek|drink|mesrubat/.test(text) && !hotOnly && !coldOnly) add('sicak-icecek', 'soguk-icecek');
 
   return [...tags];
 };
