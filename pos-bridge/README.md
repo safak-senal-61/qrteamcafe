@@ -31,6 +31,9 @@ Node.js kurulumu gerekmez. Dosyaya çift tıklayın: köprü arka planda başlar
 
 Bu dosyalar `pos-bridge-v*` etiketi atıldığında GitHub Actions ile otomatik üretilir.
 
+Windows yapılarının kod imzalaması SignPath Foundation tarafından sağlanır:
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+
 ### Node.js ile
 
 Node.js 18 veya üzeri gerekir (https://nodejs.org).
