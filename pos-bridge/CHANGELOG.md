@@ -1,3 +1,10 @@
+## 1.5.0
+- Yeni `manual` adaptörü (Seviye 3): cihaz protokolü desteklenmediğinde tutar ayar sayfasında "Onay bekleyen ödemeler" listesine düşer, kasadaki kişi onaylar veya reddeder, sonuç panele normal ödeme yanıtı olarak döner.
+- Mükerrer gönderim koruması (`duplicate`), zaman aşımı durumu (`timeout`) ve bilinmeyen sipariş kontrolü.
+- `adapters/registry.mjs`: her adaptörün seviyesi, cihaz ihtiyacı ve doğrulama durumu tek yerde; `GET /health` artık `adapterList` döner.
+- Ayar sayfasına manuel onay bölümü ve yeni uçlar: `GET /api/manual/pending`, `POST /api/manual/confirm`.
+- `npm test` ile 7 birim testi eklendi.
+
 ## 1.4.1
 - Güncelleme sonrası köprü portu (127.0.0.1:4777) açılmıyorsa uygulama artık pes etmiyor: eski sürüm kapanana kadar kısa aralıklarla yeniden deniyor, port açılınca normal çalışmaya dönüyor.
 - Port açılamazsa ayar sayfası nedeni gösteriyor; daha önce sessizce boş kalıyordu.

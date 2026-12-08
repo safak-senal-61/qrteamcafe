@@ -134,6 +134,37 @@ const steps: Step[] = [
   },
 ];
 
+const methods = [
+  {
+    label: 'Seviye 1',
+    title: 'Sağlayıcı bulut API\'si',
+    desc: 'Cihaz Ödeal gibi bir ödeme kuruluşundaysa tutar kendi sunucusuna gönderilir, sonuç webhook ile döner.',
+    when: 'Cihaz bu sağlayıcıya aitse. İş ortağı sözleşmesi gerekebilir.',
+    tone: 'text-[#2f7d4f]',
+  },
+  {
+    label: 'Seviye 2',
+    title: 'Yerel köprü (PAX / Ingenico / GMP-3)',
+    desc: 'Köprü, kasadaki bilgisayardan cihaza yerel ağ üzerinden bağlanır; cihaz protokolü neyse ona çevirir.',
+    when: 'Cihaz yeni nesil ÖKC veya ECR modu açılabilen bir EFT-POS ise ve kasa bilgisayarı varsa.',
+    tone: 'text-[#b4603c]',
+  },
+  {
+    label: 'Seviye 3',
+    title: 'Manuel onay',
+    desc: 'Panel tutarı gönderir, köprü ayar sayfasında \"onay bekleyen ödeme\" olarak görünür; kasadaki kişi tutarı cihaza elle girer ve sonucu işaretler.',
+    when: 'Cihaz protokolü desteklenmiyorsa. Bugün her cihazda çalışan tek yöntem.',
+    tone: 'text-[#3d453f]',
+  },
+  {
+    label: 'Seviye 4',
+    title: 'Sanal POS / ödeme linki',
+    desc: 'Müşteri kendi telefonunda öder; fiziksel cihaz kullanılmaz, mali fiş için ayrı e-belge gerekir.',
+    when: 'Müşteri telefonla ödemeye razıysa veya cihaz hiç yoksa.',
+    tone: 'text-[#6f776c]',
+  },
+];
+
 const requirements = [
   'POS cihazı ve köprünün çalışacağı bilgisayar aynı ağda olmalı.',
   'Cihazda ECR / entegrasyon modu açık olmalı.',
@@ -152,6 +183,11 @@ const troubleshooting = [
     problem: 'Köprü çalışıyor, cihaz çevrimdışı',
     cause: 'IP, port veya ağ erişimi hatalı; cihazda ECR modu kapalı.',
     fix: 'Cihazın IP adresini ping ile doğrulayın, portu kontrol edin, ECR modunu açtırın.',
+  },
+  {
+    problem: 'Cihaz hiçbir protokolü desteklemiyor',
+    cause: 'Cihaz eski tip veya üretici dış uygulamaya kapalı; ECR modu açılamıyor.',
+    fix: 'Manuel onay adaptörünü seçin: tutar köprü ekranında görünür, kasadaki kişi cihaza elle girip sonucu işaretler.',
   },
   {
     problem: 'Cihaz tutarı alıyor ama ekranda işlem başlamıyor',
@@ -226,7 +262,7 @@ export default function PosKurulumPage() {
               <Terminal className="h-5 w-5 text-[#3d453f]" />
               <p className="font-semibold text-[#1c231e]">Dört protokol desteği</p>
               <p className="text-sm text-[#6f776c]">
-                PAX POSLink, Ingenico ECR, GMP-3 ve simülatör adaptörleri hazır gelir.
+                PAX POSLink, Ingenico ECR, GMP-3, manuel onay ve simülatör adaptörleri hazır gelir.
               </p>
             </CardContent>
           </Card>
@@ -251,6 +287,33 @@ export default function PosKurulumPage() {
           </div>
           <p className="text-xs text-[#6f776c]">
             Windows ilk açılışta &quot;Bilinmeyen yayıncı&quot; uyarısı gösterebilir: Ek bilgi, ardından Yine de çalıştır seçin.
+          </p>
+        </section>
+
+        <section className="mt-12 space-y-4">
+          <h2 className="text-2xl font-bold tracking-tight text-[#1c231e]">Hangi yöntem size uygun?</h2>
+          <p className="text-sm text-[#6f776c]">
+            Her cihaz aynı yolla bağlanmaz. Aşağıdaki dört seviyeden cihazınıza uyanı seçin; panelde
+            adaptör alanında da aynı isimler görünür.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {methods.map((method) => (
+              <Card key={method.label}>
+                <CardContent className="space-y-2 pt-6">
+                  <p className={`text-xs font-bold uppercase tracking-wider ${method.tone}`}>{method.label}</p>
+                  <p className="font-semibold text-[#1c231e]">{method.title}</p>
+                  <p className="text-sm text-[#6f776c]">{method.desc}</p>
+                  <p className="rounded-md bg-[#e9e5da] px-3 py-2 text-xs text-[#3d453f]">
+                    Ne zaman: {method.when}
+                  </p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          <p className="text-xs text-[#6f776c]">
+            Ayrıntılı karşılaştırma ve cihaz bazlı uyumluluk tablosu depodaki
+            <span className="font-medium text-[#3d453f]"> docs/pos-entegrasyon.md </span>
+            dosyasında; kurulum adımları docs/pos-kafe-kurulum.md içinde.
           </p>
         </section>
 

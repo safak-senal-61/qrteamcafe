@@ -114,6 +114,7 @@ code{background:var(--paper2);padding:2px 6px;border-radius:6px;font-size:12px}
       <label for="adapter">Cihaz türü</label>
       <select id="adapter">
         <option value="simulator">Simülatör (cihazsız test)</option>
+        <option value="manual">Manuel onay (cihaz protokolü yok)</option>
         <option value="pax">PAX (POSLink)</option>
         <option value="ingenico">Ingenico (Telium ECR)</option>
         <option value="gmp3">GMP-3 (yeni nesil ÖKC)</option>
@@ -125,6 +126,13 @@ code{background:var(--paper2);padding:2px 6px;border-radius:6px;font-size:12px}
       <div class="btns"><button type="submit">Kaydet</button></div>
       <div class="msg" id="saveMsg"></div>
     </form>
+  </section>
+
+  <section class="card wide" id="manualCard" style="display:none">
+    <h2>Onay bekleyen ödemeler</h2>
+    <p class="sub">Manuel onay modunda panelden gelen tutarlar burada görünür. Tutarı POS cihazına elle girip sonucu işaretleyin.</p>
+    <div id="manualList"></div>
+    <div class="msg" id="manualMsg"></div>
   </section>
 
   <section class="card wide">
@@ -154,8 +162,25 @@ async function load(){
   $('auto').checked=!!s.autostart.enabled;
   $('auto').disabled=!s.autostart.supported;
   if(!s.autostart.supported)$('autoMsg').textContent='Otomatik başlatma yalnızca indirilen uygulamada kullanılabilir.';
+  try{const m=await api('/api/manual/pending');renderManual(m.pending||[])}catch{}
   const log=s.log;
   $('log').innerHTML=log.length?'<table><thead><tr><th>Zaman</th><th>Tutar</th><th>Sipariş</th><th>Sonuç</th></tr></thead><tbody>'+log.map(l=>'<tr><td>'+fmt(l.at)+'</td><td>₺'+Number(l.amount).toFixed(2)+'</td><td>'+(l.orderId||'-')+'</td><td><span class="tag '+(l.approved?'ok':'bad')+'">'+(l.approved?'Onaylandı':(l.error?'Hata':'Reddedildi'))+'</span></td></tr>').join('')+'</tbody></table>':'<div class="empty">Henüz işlem yok.</div>';
+}
+function renderManual(list){
+  const card=$('manualCard');
+  if(!list.length){card.style.display='none';$('manualList').innerHTML='';return}
+  card.style.display='';
+  $('manualList').innerHTML='<table><thead><tr><th>Gelen</th><th>Tutar</th><th>Sipariş</th><th></th></tr></thead><tbody>'+list.map(function(p){
+    return '<tr><td>'+fmt(p.createdAt)+'</td><td>₺'+Number(p.amount).toFixed(2)+'</td><td>'+esc(p.orderId)+'</td><td>'
+      +'<button data-ok="'+esc(p.orderId)+'">Onayla</button> <button class="danger" data-no="'+esc(p.orderId)+'">Reddet</button></td></tr>';
+  }).join('')+'</tbody></table>';
+  $('manualList').querySelectorAll('[data-ok]').forEach(function(b){b.onclick=function(){return manualDecide(b.getAttribute('data-ok'),true)}});
+  $('manualList').querySelectorAll('[data-no]').forEach(function(b){b.onclick=function(){return manualDecide(b.getAttribute('data-no'),false)}});
+}
+async function manualDecide(orderId,approved){
+  const r=await api('/api/manual/confirm',{orderId:orderId,approved:approved});
+  say('manualMsg',r.ok?(approved?'Ödeme onaylandı olarak işaretlendi.':'Ödeme reddedildi olarak işaretlendi.'):(r.message||'İşaretlenemedi.'),r.ok);
+  const m=await api('/api/manual/pending');renderManual((m&&m.pending)||[]);
 }
 $('form').onsubmit=async e=>{e.preventDefault();const r=await api('/api/settings',{adapter:$('adapter').value,deviceHost:$('deviceHost').value.trim(),devicePort:$('devicePort').value,terminalId:$('terminalId').value.trim(),merchantId:$('merchantId').value.trim()});say('saveMsg',r.ok?'Ayarlar kaydedildi.':(r.message||'Kaydedilemedi.'),r.ok)};
 $('auto').onchange=async()=>{const r=await api('/api/autostart',{enabled:$('auto').checked});say('autoMsg',r.ok?($('auto').checked?'Bilgisayar açıldığında otomatik başlayacak.':'Otomatik başlatma kapatıldı.'):'Ayar değiştirilemedi.',r.ok);if(!r.ok)$('auto').checked=!$('auto').checked};

@@ -7,15 +7,18 @@ import { simulator } from './adapters/simulator.mjs';
 import { pax } from './adapters/pax.mjs';
 import { ingenico } from './adapters/ingenico.mjs';
 import { gmp3 } from './adapters/gmp3.mjs';
+import { manual, listManualPending, confirmManual } from './adapters/manual.mjs';
+import { describeAdapters } from './adapters/registry.mjs';
 
 const ADAPTERS = {
   simulator,
+  manual,
   pax,
   ingenico,
   gmp3,
 };
 
-const VERSION = '1.4.1';
+const VERSION = '1.5.0';
 const afterUpdate = process.argv.includes('--after-update');
 let bindAttempts = 0;
 const recent = [];
@@ -178,6 +181,22 @@ async function handleUi(req, res) {
     return;
   }
 
+  if (req.method === 'GET' && url.pathname === '/api/manual/pending') {
+    json(res, 200, { ok: true, pending: listManualPending() }, origin);
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/manual/confirm') {
+    try {
+      const body = await readBody(req);
+      const result = confirmManual(body.orderId, Boolean(body.approved), body.note);
+      json(res, result.ok ? 200 : 404, result, origin);
+    } catch (error) {
+      json(res, 400, { ok: false, message: error.message }, origin);
+    }
+    return;
+  }
+
   if (req.method === 'POST' && url.pathname === '/probe') {
     try {
       const body = await readBody(req);
@@ -223,6 +242,7 @@ async function handleApi(req, res) {
         version: VERSION,
         adapter: config.adapter,
         adapters: Object.keys(ADAPTERS),
+        adapterList: describeAdapters(ADAPTERS),
         deviceHost: config.deviceHost,
         devicePort: config.devicePort,
       },

@@ -94,7 +94,7 @@ sonra onaylı döner. Gerçek cihaza geçmek için `bridge.config.json` içindek
 | `listenHost` | Köprünün ve ayar sayfasının dinlediği adres. Varsayılan `127.0.0.1`. |
 | `listenPort` | Panelin ödeme gönderdiği port. Varsayılan `4777`. |
 | `uiPort` | Ayar sayfasının portu. Varsayılan `4778`. |
-| `adapter` | `simulator`, `pax`, `ingenico`, `gmp3` |
+| `adapter` | `simulator`, `manual`, `pax`, `ingenico`, `gmp3` |
 | `deviceHost` / `devicePort` | POS cihazının ağ adresi ve ECR portu |
 | `terminalId` | Bankanın verdiği terminal numarası |
 | `merchantId` | Üye iş yeri numarası |
@@ -115,8 +115,28 @@ Panel portu (`4777`):
 Ayar sayfası portu (`4778`):
 
 - `GET /` — ayar sayfası
+- `GET /api/manual/pending` — manuel onay bekleyen ödemeler
+- `POST /api/manual/confirm` — `{ "orderId": "...", "approved": true }`
 - `POST /probe` — cihaz portuna erişim testi
 - `POST /api/stop`, `POST /api/start` — köprüyü kapatma ve açma
+
+```bash
+# manuel onay akışını denemek için
+curl -X POST http://127.0.0.1:4777/pay -H 'Content-Type: application/json' \
+  -d '{"amount":120.00,"orderId":"test-1","adapter":"manual"}'
+curl -s http://127.0.0.1:4778/api/manual/pending
+curl -X POST http://127.0.0.1:4778/api/manual/confirm -H 'Content-Type: application/json' \
+  -d '{"orderId":"test-1","approved":true}'
+```
+
+## Testler
+
+```bash
+npm test
+```
+
+`manual` adaptörünün onay, red, mükerrer gönderim ve zaman aşımı davranışı ile
+kayıt defteri ve simülatör test edilir.
 
 ```bash
 curl -s http://127.0.0.1:4777/health
@@ -127,10 +147,27 @@ curl -s -X POST http://127.0.0.1:4777/pay \
 
 ## Adaptörler
 
-- **simulator**: cihazsız test.
+| Adaptör | Seviye | Cihaz gerekir | Durum |
+| --- | --- | --- | --- |
+| `simulator` | 0 | Hayır | Test |
+| `manual` | 3 | Hayır | Test edildi |
+| `pax` | 2 | Evet | İskelet, gerçek cihazda denenmedi |
+| `ingenico` | 2 | Evet | İskelet, gerçek cihazda denenmedi |
+| `gmp3` | 2 | Evet | İskelet, gerçek cihazda denenmedi |
+
+- **simulator**: cihazsız test; 2 saniye sonra onaylı döner.
+- **manual**: tutar ayar sayfasında "Onay bekleyen ödemeler" listesine düşer;
+  kasadaki kişi cihazdan sonucu alıp **Onayla / Reddet** der. Cihaz protokolü,
+  IP veya ECR modu gerekmez. Aynı sipariş tekrar gönderilirse `duplicate`,
+  süre dolarsa `timeout` döner.
 - **pax**: POSLink semi-integration, TCP üzerinden XML satış mesajı.
 - **ingenico**: Telium ECR, STX/ETX çerçeveli satış mesajı.
 - **gmp3**: yeni nesil ökc – harici EFT-POS haberleşmesi için uzunluk önekli iskelet.
+
+Adaptörlerin seviye ve doğrulama bilgisi `src/adapters/registry.mjs` içinde tek
+yerde tutulur; `GET /health` yanıtındaki `adapterList` alanı bu bilgiyi döner.
+Yeni bir marka eklemek için bir adaptör dosyası + kayıt defterine bir satır
+yeterlidir.
 
 Mesaj alanları bankanın entegrasyon kitine göre değişebilir. Her adaptörde
 `buildSaleMessage` tek yerde durur; bankanın dokümanındaki alan adları/ sırası

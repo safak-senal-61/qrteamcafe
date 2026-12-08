@@ -57,6 +57,7 @@ const PROVIDERS = [
 
 const ADAPTERS = [
   { value: 'simulator', label: 'Simülatör (cihazsız test)' },
+  { value: 'manual', label: 'Manuel onay (protokol yok)' },
   { value: 'pax', label: 'PAX POSLink' },
   { value: 'ingenico', label: 'Ingenico ECR' },
   { value: 'gmp3', label: 'GMP-3 (yeni nesil ökc)' },

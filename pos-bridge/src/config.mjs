@@ -11,7 +11,7 @@ const DEFAULTS = {
   listenPort: 4777,
   /** Ayar sayfasının dinlediği port. Panel bu adrese değil listenPort'a bağlanır. */
   uiPort: 4778,
-  /** simulator | pax | ingenico | gmp3 */
+  /** simulator | manual | pax | ingenico | gmp3 */
   adapter: 'simulator',
   /** POS cihazının ağ adresi (adaptör simulator değilse zorunlu). */
   deviceHost: '192.168.1.50',
@@ -71,7 +71,7 @@ export const config = {
 };
 
 const EDITABLE = {
-  adapter: (v) => (['simulator', 'pax', 'ingenico', 'gmp3'].includes(String(v)) ? String(v) : undefined),
+  adapter: (v) => (['simulator', 'manual', 'pax', 'ingenico', 'gmp3'].includes(String(v)) ? String(v) : undefined),
   deviceHost: (v) => (/^[A-Za-z0-9.\-]{1,253}$/.test(String(v)) ? String(v) : undefined),
   devicePort: (v) => (Number.isInteger(Number(v)) && Number(v) > 0 && Number(v) < 65536 ? Number(v) : undefined),
   terminalId: (v) => String(v ?? '').slice(0, 64),
