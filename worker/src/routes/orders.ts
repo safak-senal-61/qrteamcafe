@@ -3,6 +3,7 @@ import { getSql, camelize } from '../db';
 import { requireAuth, requireCafeAdmin } from '../auth';
 import { publish, refreshActiveTables } from '../realtime';
 import { HttpError, type AppEnv } from '../env';
+import { assertIpAllowed, assertWithinRange, readAccessConfig } from '../access';
 
 const orders = new Hono<AppEnv>();
 
@@ -53,8 +54,13 @@ orders.post('/orders', async (c) => {
   if (!items.length) throw new HttpError(400, 'Sipariş en az bir ürün içermeli');
 
   const sql = getSql(c.env);
-  const cafeRows = (await sql`select id from cafes where id = ${cafeId} limit 1`) as any[];
+  const cafeRows = (await sql`select id, theme_config from cafes where id = ${cafeId} limit 1`) as any[];
   if (!cafeRows[0]) throw new HttpError(404, 'Cafe bulunamadı');
+
+  // İşletme ayarları: Wi-Fi (IP) ve konum kısıtları sipariş verilmeden önce uygulanır.
+  const accessConfig = readAccessConfig(cafeRows[0].theme_config);
+  assertIpAllowed(c, accessConfig);
+  assertWithinRange(accessConfig, body?.lat, body?.lng);
 
   const orderId = crypto.randomUUID();
   const prepared: { id: string; productId: string; quantity: number; unitPrice: number; totalPrice: number; note?: string }[] = [];

@@ -15,6 +15,8 @@ export interface Env {
 
 export interface AuthUser {
   sub: string;
+  /** Oturum kimliği (auth_sessions.id); eski token'larda bulunmaz. */
+  sid?: string;
   email: string;
   role: 'CAFE_ADMIN' | 'CUSTOMER' | 'WAITER' | 'SUPER_ADMIN';
   cafeId?: string;
@@ -24,8 +26,10 @@ export type AppEnv = { Bindings: Env; Variables: { auth?: AuthUser } };
 
 export class HttpError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  code?: string;
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }

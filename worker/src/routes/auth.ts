@@ -3,8 +3,65 @@ import { compare, hash } from 'bcryptjs';
 import { getSql, camelize } from '../db';
 import { signToken, requireAuth } from '../auth';
 import { HttpError, type AppEnv } from '../env';
+import { generateSecret, otpauthUrl, verifyCode } from '../totp';
+import { clientIp } from '../access';
 
 const auth = new Hono<AppEnv>();
+
+let authSchemaReady = false;
+
+/** Oturum tablosu ve 2FA kolonları eski şemada yok; ilk kullanımda eklenir. */
+async function ensureAuthSchema(sql: any) {
+  if (authSchemaReady) return;
+  const results = await Promise.allSettled([
+    sql`create table if not exists auth_sessions (
+      id uuid primary key default gen_random_uuid(),
+      subject_id text not null,
+      role text not null default 'CAFE_ADMIN',
+      device text,
+      ip text,
+      created_at timestamptz not null default now(),
+      last_active_at timestamptz not null default now(),
+      revoked_at timestamptz
+    )`,
+    sql`create index if not exists auth_sessions_subject_idx on auth_sessions (subject_id, last_active_at desc)`,
+    sql`alter table cafe_admins add column if not exists is_two_factor_enabled boolean default false`,
+    sql`alter table cafe_admins add column if not exists two_factor_secret text`,
+  ]);
+  const failed = results.filter((result) => result.status === 'rejected');
+  if (failed.length) {
+    console.error('Oturum/2FA şeması hazırlanamadı', failed.map((f: any) => String(f.reason)));
+    throw new HttpError(503, 'Güvenlik ayarları tablosu hazır değil. Lütfen tekrar deneyin.');
+  }
+  authSchemaReady = true;
+}
+
+/** User-Agent başlığından kısa cihaz etiketi üretir. */
+function deviceLabel(userAgent: string): string {
+  const ua = String(userAgent ?? '');
+  const browser = /Edg\//.test(ua) ? 'Edge'
+    : /OPR\//.test(ua) ? 'Opera'
+    : /Chrome\//.test(ua) ? 'Chrome'
+    : /Safari\//.test(ua) ? 'Safari'
+    : /Firefox\//.test(ua) ? 'Firefox'
+    : 'Bilinmeyen tarayıcı';
+  const os = /Windows/.test(ua) ? 'Windows'
+    : /Android/.test(ua) ? 'Android'
+    : /iPhone|iPad|iOS/.test(ua) ? 'iOS'
+    : /Mac OS X/.test(ua) ? 'macOS'
+    : /Linux/.test(ua) ? 'Linux'
+    : 'Bilinmeyen sistem';
+  return `${browser} · ${os}`;
+}
+
+async function createSession(sql: any, c: any, subjectId: string, role: string): Promise<string> {
+  const rows = (await sql`
+    insert into auth_sessions (subject_id, role, device, ip)
+    values (${subjectId}, ${role}, ${deviceLabel(c.req.header('user-agent') ?? '')}, ${clientIp(c) || null})
+    returning id
+  `) as any[];
+  return rows[0].id;
+}
 
 function randomVerificationCode(): string {
   const bytes = new Uint32Array(1);
@@ -258,7 +315,8 @@ auth.post('/auth/login', async (c) => {
 
   const sql = getSql(c.env);
   const rows = (await sql`
-    select id, cafe_id, email, password_hash, name, is_active, is_approved
+    select id, cafe_id, email, password_hash, name, is_active, is_approved,
+           is_two_factor_enabled, two_factor_secret
     from cafe_admins
     where lower(email) = ${email}
     limit 1
@@ -271,11 +329,29 @@ auth.post('/auth/login', async (c) => {
   if (!valid) throw new HttpError(401, 'E-posta veya şifre hatalı');
   if (!admin.is_active) throw new HttpError(403, 'Hesabınız devre dışı');
 
+  await ensureAuthSchema(sql);
+
+  if (admin.is_two_factor_enabled) {
+    const code = String(body?.twoFactorCode ?? '').trim();
+    if (!code) {
+      return c.json({ message: '2FA_REQUIRED', code: '2FA_REQUIRED' }, 401);
+    }
+    const valid2FA = admin.two_factor_secret
+      ? await verifyCode(admin.two_factor_secret, code)
+      : false;
+    if (!valid2FA) {
+      return c.json({ message: 'Doğrulama kodu hatalı', code: '2FA_INVALID' }, 401);
+    }
+  }
+
   const cafes = (await sql`select id, name, slug from cafes where id = ${admin.cafe_id} limit 1`) as any[];
   const cafe = cafes[0] ? camelize(cafes[0]) : null;
 
+  const sessionId = await createSession(sql, c, admin.id, 'CAFE_ADMIN');
+
   const token = await signToken(c.env.JWT_SECRET, {
     sub: admin.id,
+    sid: sessionId,
     email: admin.email,
     role: 'CAFE_ADMIN',
     cafeId: admin.cafe_id,
@@ -301,7 +377,8 @@ auth.get('/auth/me', requireAuth, async (c) => {
 
   if (auth.role === 'CAFE_ADMIN') {
     const rows = (await sql`
-      select a.id, a.name, a.email, a.cafe_id, c.name as cafe_name, c.slug as cafe_slug
+      select a.id, a.name, a.email, a.cafe_id, a.is_two_factor_enabled,
+             c.name as cafe_name, c.slug as cafe_slug
       from cafe_admins a join cafes c on c.id = a.cafe_id
       where a.id = ${auth.sub} limit 1
     `) as any[];
@@ -313,11 +390,172 @@ auth.get('/auth/me', requireAuth, async (c) => {
       email: row.email,
       role: 'CAFE_ADMIN',
       cafeId: row.cafe_id,
+      isTwoFactorEnabled: row.is_two_factor_enabled === true,
       cafe: { id: row.cafe_id, name: row.cafe_name, slug: row.cafe_slug },
     });
   }
 
   return c.json({ sub: auth.sub, email: auth.email, role: auth.role, cafeId: auth.cafeId });
+});
+
+/** Oturum listesi: cihaz, IP ve son aktivite. */
+auth.get('/auth/sessions', requireAuth, async (c) => {
+  const current = c.get('auth')!;
+  const sql = getSql(c.env);
+  await ensureAuthSchema(sql);
+
+  const rows = (await sql`
+    select id, device, ip, created_at, last_active_at
+    from auth_sessions
+    where subject_id = ${current.sub} and revoked_at is null
+    order by last_active_at desc
+    limit 50
+  `) as any[];
+
+  return c.json(
+    rows.map((row) => ({
+      id: row.id,
+      device: row.device || 'Bilinmeyen cihaz',
+      ip: row.ip || '—',
+      lastActive: row.last_active_at,
+      createdAt: row.created_at,
+      current: row.id === current.sid,
+    })),
+  );
+});
+
+/** Tek bir oturumu sonlandırır. */
+auth.delete('/auth/sessions/:id', requireAuth, async (c) => {
+  const current = c.get('auth')!;
+  const sql = getSql(c.env);
+  await ensureAuthSchema(sql);
+
+  const id = String(c.req.param('id') ?? '');
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, 'Geçersiz oturum kimliği.');
+
+  const rows = (await sql`
+    update auth_sessions set revoked_at = now()
+    where id = ${id} and subject_id = ${current.sub} and revoked_at is null
+    returning id
+  `) as any[];
+  if (!rows[0]) throw new HttpError(404, 'Oturum bulunamadı.');
+
+  return c.json({ ok: true, message: 'Oturum sonlandırıldı.' });
+});
+
+/** Bu cihaz dışındaki tüm oturumları sonlandırır. */
+auth.delete('/auth/sessions', requireAuth, async (c) => {
+  const current = c.get('auth')!;
+  const sql = getSql(c.env);
+  await ensureAuthSchema(sql);
+
+  const rows = (await sql`
+    update auth_sessions set revoked_at = now()
+    where subject_id = ${current.sub}
+      and revoked_at is null
+      and (${current.sid ?? null}::text is null or id <> ${current.sid ?? null}::uuid)
+    returning id
+  `) as any[];
+
+  return c.json({ ok: true, count: rows.length, message: 'Diğer oturumlar kapatıldı.' });
+});
+
+/** 2FA kurulumu: yeni gizli anahtar üretir, henüz etkinleştirmez. */
+auth.post('/auth/2fa/generate', requireAuth, async (c) => {
+  const current = c.get('auth')!;
+  if (current.role !== 'CAFE_ADMIN') throw new HttpError(403, 'Bu işlem yalnızca işletme yöneticileri için.');
+  const sql = getSql(c.env);
+  await ensureAuthSchema(sql);
+
+  const rows = (await sql`
+    select id, email, is_two_factor_enabled from cafe_admins where id = ${current.sub} limit 1
+  `) as any[];
+  const admin = rows[0];
+  if (!admin) throw new HttpError(404, 'Kullanıcı bulunamadı.');
+  if (admin.is_two_factor_enabled) throw new HttpError(409, '2FA zaten etkin. Önce devre dışı bırakın.');
+
+  const secret = generateSecret();
+  await sql`update cafe_admins set two_factor_secret = ${secret}, is_two_factor_enabled = false where id = ${current.sub}`;
+
+  const url = otpauthUrl(secret, admin.email);
+  return c.json({ otpauthUrl: url, qrCodeUrl: '', secret });
+});
+
+/** 2FA'yı, uygulamadan gelen kodla etkinleştirir. */
+auth.post('/auth/2fa/enable', requireAuth, async (c) => {
+  const current = c.get('auth')!;
+  if (current.role !== 'CAFE_ADMIN') throw new HttpError(403, 'Bu işlem yalnızca işletme yöneticileri için.');
+  const body = await c.req.json().catch(() => null);
+  const code = String(body?.code ?? '').trim();
+  if (!/^\d{6}$/.test(code)) throw new HttpError(400, '6 haneli doğrulama kodunu girin.');
+
+  const sql = getSql(c.env);
+  await ensureAuthSchema(sql);
+  const rows = (await sql`
+    select two_factor_secret from cafe_admins where id = ${current.sub} limit 1
+  `) as any[];
+  const secret = rows[0]?.two_factor_secret;
+  if (!secret) throw new HttpError(409, 'Önce 2FA kurulumunu başlatın.');
+
+  const valid = await verifyCode(secret, code);
+  if (!valid) throw new HttpError(400, 'Kod doğrulanamadı. Uygulamadaki güncel kodu girin.');
+
+  await sql`update cafe_admins set is_two_factor_enabled = true where id = ${current.sub}`;
+  return c.json({ message: 'İki faktörlü doğrulama etkinleştirildi.' });
+});
+
+/** 2FA'yı kapatır ve gizli anahtarı siler. */
+auth.post('/auth/2fa/disable', requireAuth, async (c) => {
+  const current = c.get('auth')!;
+  if (current.role !== 'CAFE_ADMIN') throw new HttpError(403, 'Bu işlem yalnızca işletme yöneticileri için.');
+  const sql = getSql(c.env);
+  await ensureAuthSchema(sql);
+
+  await sql`
+    update cafe_admins set is_two_factor_enabled = false, two_factor_secret = null
+    where id = ${current.sub}
+  `;
+  return c.json({ message: 'İki faktörlü doğrulama devre dışı bırakıldı.' });
+});
+
+/** Panelden şifre değiştirme: mevcut şifre doğrulanır, diğer oturumlar kapatılır. */
+auth.post('/auth/change-password', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const userId = String(body?.userId ?? '').trim();
+  const oldPassword = String(body?.oldPassword ?? '');
+  const newPassword = String(body?.newPassword ?? '');
+
+  if (!userId || !oldPassword || !newPassword) {
+    throw new HttpError(400, 'Mevcut şifre ve yeni şifre gerekli.');
+  }
+  if (newPassword.length < 8) {
+    throw new HttpError(400, 'Yeni şifre en az 8 karakter olmalıdır.');
+  }
+  if (!/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !(/[0-9]/.test(newPassword) || /\W/.test(newPassword))) {
+    throw new HttpError(400, 'Şifre en az 1 büyük harf, 1 küçük harf ve 1 rakam veya özel karakter içermelidir.');
+  }
+
+  const sql = getSql(c.env);
+  const rows = (await sql`
+    select id, password_hash from cafe_admins where id = ${userId} limit 1
+  `) as any[];
+  const admin = rows[0];
+  if (!admin) throw new HttpError(404, 'Kullanıcı bulunamadı.');
+
+  const valid = await compare(oldPassword, admin.password_hash);
+  if (!valid) throw new HttpError(401, 'Mevcut şifre hatalı.');
+
+  const passwordHash = await hash(newPassword, 10);
+  await sql`update cafe_admins set password_hash = ${passwordHash}, updated_at = now() where id = ${userId}`;
+
+  // Şifre değişince diğer cihazlardaki oturumlar düşürülür.
+  await ensureAuthSchema(sql);
+  await sql`
+    update auth_sessions set revoked_at = now()
+    where subject_id = ${userId} and revoked_at is null
+  `.catch((error: any) => console.error('Oturumlar kapatılamadı', String(error)));
+
+  return c.json({ message: 'Şifreniz güncellendi. Diğer cihazlardaki oturumlar kapatıldı.' });
 });
 
 export default auth;

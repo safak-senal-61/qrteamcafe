@@ -2,6 +2,7 @@ import { SignJWT, jwtVerify } from 'jose';
 import type { Context, Next } from 'hono';
 import type { AppEnv, AuthUser } from './env';
 import { HttpError } from './env';
+import { getSql } from './db';
 
 const encoder = new TextEncoder();
 
@@ -42,11 +43,36 @@ export async function optionalAuth(c: Context<AppEnv>, next: Next) {
 export async function requireAuth(c: Context<AppEnv>, next: Next) {
   const token = bearer(c);
   if (!token) throw new HttpError(401, 'Yetkisiz istek');
+  let payload: AuthUser;
   try {
-    c.set('auth', await verifyToken(c.env.JWT_SECRET, token));
+    payload = await verifyToken(c.env.JWT_SECRET, token);
   } catch {
     throw new HttpError(401, 'Oturum geçersiz veya süresi dolmuş');
   }
+
+  // Oturum kaydı varsa iptal edilmiş mi diye bakılır; eski token'larda sid yoktur.
+  if (payload.sid) {
+    const sql = getSql(c.env);
+    let active = true;
+    try {
+      const rows = (await sql`
+        select id from auth_sessions where id = ${payload.sid} and revoked_at is null limit 1
+      `) as any[];
+      active = Boolean(rows[0]);
+    } catch (error) {
+      // Tablo henüz oluşmamışsa isteği engellemeyiz.
+      console.error('Oturum doğrulanamadı', String(error));
+    }
+    if (!active) throw new HttpError(401, 'Oturum sonlandırılmış. Lütfen tekrar giriş yapın.');
+    const touch = sql`update auth_sessions set last_active_at = now() where id = ${payload.sid}`;
+    try {
+      c.executionCtx.waitUntil(touch);
+    } catch {
+      // waitUntil yoksa güncelleme atlanır; kritik değil.
+    }
+  }
+
+  c.set('auth', payload);
   await next();
 }
 

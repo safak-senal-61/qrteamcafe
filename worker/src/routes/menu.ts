@@ -6,9 +6,22 @@ import { HttpError, type AppEnv } from '../env';
 
 const menu = new Hono<AppEnv>();
 
-function mapCafe(row: any) {
+function mapCafe(row: any, options: { redact?: boolean } = {}) {
   const cafe = camelize<any>(row);
-  return { ...cafe, logo: cafe.logoUrl ?? null, coverImage: cafe.coverImageUrl ?? null };
+  const mapped = { ...cafe, logo: cafe.logoUrl ?? null, coverImage: cafe.coverImageUrl ?? null };
+  // İşletmenin çıkış IP'si yalnızca yöneticiye gösterilir.
+  if (options.redact && typeof mapped.themeConfig === 'string' && mapped.themeConfig) {
+    try {
+      const parsed = JSON.parse(mapped.themeConfig);
+      if (parsed && typeof parsed === 'object') {
+        delete parsed.allowedIp;
+        mapped.themeConfig = JSON.stringify(parsed);
+      }
+    } catch {
+      // Bozuk JSON: olduğu gibi bırakılır.
+    }
+  }
+  return mapped;
 }
 
 menu.get('/cafes', async (c) => {
@@ -21,21 +34,25 @@ menu.get('/cafes', async (c) => {
         order by name limit 100
       `) as any[])
     : ((await sql`select * from cafes where is_active = true order by name limit 100`) as any[]);
-  return c.json(rows.map(mapCafe));
+  return c.json(rows.map((row) => mapCafe(row, { redact: true })));
 });
 
-menu.get('/cafes/slug/:slug', async (c) => {
+menu.get('/cafes/slug/:slug', optionalAuth, async (c) => {
   const sql = getSql(c.env);
   const rows = (await sql`select * from cafes where slug = ${c.req.param('slug')} limit 1`) as any[];
   if (!rows[0]) throw new HttpError(404, 'Cafe bulunamadı');
-  return c.json(mapCafe(rows[0]));
+  const auth = c.get('auth');
+  const isOwner = Boolean(auth && (auth.role === 'SUPER_ADMIN' || auth.cafeId === rows[0].id));
+  return c.json(mapCafe(rows[0], { redact: !isOwner }));
 });
 
-menu.get('/cafes/:id', async (c) => {
+menu.get('/cafes/:id', optionalAuth, async (c) => {
   const sql = getSql(c.env);
   const rows = (await sql`select * from cafes where id = ${c.req.param('id')} limit 1`) as any[];
   if (!rows[0]) throw new HttpError(404, 'Cafe bulunamadı');
-  return c.json(mapCafe(rows[0]));
+  const auth = c.get('auth');
+  const isOwner = Boolean(auth && (auth.role === 'SUPER_ADMIN' || auth.cafeId === rows[0].id));
+  return c.json(mapCafe(rows[0], { redact: !isOwner }));
 });
 
 menu.get('/categories', async (c) => {

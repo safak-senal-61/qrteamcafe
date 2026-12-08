@@ -76,6 +76,22 @@ interface CartSheetProps {
   themeConfig?: string | null;
 }
 
+/** Tarayıcıdan konum alır; izin yoksa null döner. */
+function requestCoordinates(): Promise<{ lat: number; lng: number } | null> {
+  return new Promise((resolve) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      resolve(null);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) =>
+        resolve({ lat: position.coords.latitude, lng: position.coords.longitude }),
+      () => resolve(null),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+    );
+  });
+}
+
 export function CartSheet({ 
   cafeId, 
   tableId, 
@@ -262,7 +278,7 @@ export function CartSheet({
 
     setLoading(true);
     try {
-      const orderData = {
+      const orderData: Record<string, unknown> = {
         tableId: activeTableId,
         items: items.map((item) => ({
           productId: item.id,
@@ -273,7 +289,17 @@ export function CartSheet({
         customerId: customer?.id || undefined,
       };
 
-      const res = await api.post(`/orders?cafeId=${cafeId}`, orderData);
+      let res;
+      try {
+        res = await api.post(`/orders?cafeId=${cafeId}`, orderData);
+      } catch (firstError: unknown) {
+        // İşletme konum doğrulaması istiyorsa tarayıcıdan konum alınıp bir kez tekrar denenir.
+        const firstApiError = firstError as { response?: { data?: { code?: string } } };
+        if (firstApiError.response?.data?.code !== 'GEOLOCATION_REQUIRED') throw firstError;
+        const coordinates = await requestCoordinates();
+        if (!coordinates) throw firstError;
+        res = await api.post(`/orders?cafeId=${cafeId}`, { ...orderData, ...coordinates });
+      }
       const createdOrder = res.data;
 
       // Store order ID in session for visibility
@@ -302,8 +328,13 @@ export function CartSheet({
       }, 500);
     } catch (error: unknown) {
       console.error('Order error:', error);
-      const apiError = error as { response?: { data?: { message?: string } } };
-      toast.error(apiError.response?.data?.message || 'Sipariş oluşturulurken bir hata oluştu');
+      const apiError = error as { response?: { data?: { message?: string; code?: string } } };
+      const data = apiError.response?.data;
+      if (data?.code === 'GEOLOCATION_REQUIRED') {
+        toast.error('Sipariş için konum izni gerekli. Tarayıcı izinlerinden konuma izin verip tekrar deneyin.');
+      } else {
+        toast.error(data?.message || 'Sipariş oluşturulurken bir hata oluştu');
+      }
     } finally {
       setLoading(false);
     }

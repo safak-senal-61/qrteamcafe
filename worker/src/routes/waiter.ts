@@ -3,6 +3,7 @@ import { getSql, camelize } from '../db';
 import { requireAuth, requireCafeAdmin } from '../auth';
 import { publish } from '../realtime';
 import { HttpError, type AppEnv } from '../env';
+import { assertIpAllowed, readAccessConfig } from '../access';
 
 const waiter = new Hono<AppEnv>();
 
@@ -16,6 +17,9 @@ waiter.post('/waiter-calls', async (c) => {
   if (!tableId) throw new HttpError(400, 'tableId gerekli');
 
   const sql = getSql(c.env);
+  const cafeRows = (await sql`select theme_config from cafes where id = ${cafeId} limit 1`) as any[];
+  assertIpAllowed(c, readAccessConfig(cafeRows[0]?.theme_config));
+
   const id = crypto.randomUUID();
 
   const rows = (await sql`

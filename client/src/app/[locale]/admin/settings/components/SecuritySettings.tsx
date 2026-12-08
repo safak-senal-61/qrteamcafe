@@ -26,6 +26,7 @@ interface Session {
   ip: string;
   lastActive: string;
   createdAt: string;
+  current?: boolean;
 }
 
 export default function SecuritySettings() {
@@ -266,8 +267,12 @@ export default function SecuritySettings() {
       return;
     }
 
-    if (formData.newPassword.length < 6) {
-      toast.error('Yeni şifre en az 6 karakter olmalıdır.');
+    if (formData.newPassword.length < 8) {
+      toast.error('Yeni şifre en az 8 karakter olmalıdır.');
+      return;
+    }
+    if (!/[A-Z]/.test(formData.newPassword) || !/[a-z]/.test(formData.newPassword) || !(/[0-9]/.test(formData.newPassword) || /\W/.test(formData.newPassword))) {
+      toast.error('Şifre en az 1 büyük harf, 1 küçük harf ve 1 rakam veya özel karakter içermelidir.');
       return;
     }
 
@@ -371,6 +376,9 @@ export default function SecuritySettings() {
                 </div>
             </div>
           </div>
+          <p className="text-xs text-muted-foreground">
+            En az 8 karakter; 1 büyük harf, 1 küçük harf ve 1 rakam veya özel karakter içermelidir.
+          </p>
           <div className="flex justify-end pt-4">
             <Button onClick={handlePasswordChange} disabled={loading}>
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -496,7 +504,14 @@ export default function SecuritySettings() {
                                     )}
                                 </div>
                                 <div>
-                                    <h4 className="font-medium text-sm">{session.device || 'Bilinmeyen Cihaz'}</h4>
+                                    <h4 className="font-medium text-sm flex items-center gap-2">
+                                        {session.device || 'Bilinmeyen Cihaz'}
+                                        {session.current && (
+                                            <span className="rounded bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
+                                                Bu cihaz
+                                            </span>
+                                        )}
+                                    </h4>
                                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                                         <span>IP: {session.ip}</span>
                                         <span>•</span>
@@ -504,14 +519,16 @@ export default function SecuritySettings() {
                                     </div>
                                 </div>
                             </div>
-                            <Button 
-                                variant="ghost" 
-                                size="icon" 
-                                className="text-destructive hover:text-destructive/90 hover:bg-destructive/10"
-                                onClick={() => handleTerminateSession(session.id)}
-                            >
-                                <Trash2 className="h-4 w-4" />
-                            </Button>
+                            {!session.current && (
+                                <Button 
+                                    variant="ghost" 
+                                    size="icon" 
+                                    className="text-destructive hover:text-destructive/90 hover:bg-destructive/10"
+                                    onClick={() => handleTerminateSession(session.id)}
+                                >
+                                    <Trash2 className="h-4 w-4" />
+                                </Button>
+                            )}
                         </div>
                     ))}
 

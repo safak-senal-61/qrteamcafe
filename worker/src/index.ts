@@ -109,7 +109,10 @@ app.notFound((c) => c.json({ message: 'Endpoint bulunamadı', path: c.req.path }
 
 app.onError((err, c) => {
   if (err instanceof HttpError) {
-    return c.json({ message: err.message, statusCode: err.status }, err.status as any);
+    return c.json(
+      { message: err.message, statusCode: err.status, ...(err.code ? { code: err.code } : {}) },
+      err.status as any,
+    );
   }
   console.error('unhandled error', err);
   return c.json({ message: 'Sunucu hatası', statusCode: 500 }, 500);
