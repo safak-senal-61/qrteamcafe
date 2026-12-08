@@ -1,3 +1,8 @@
+## 1.4.1
+- Güncelleme sonrası köprü portu (127.0.0.1:4777) açılmıyorsa uygulama artık pes etmiyor: eski sürüm kapanana kadar kısa aralıklarla yeniden deniyor, port açılınca normal çalışmaya dönüyor.
+- Port açılamazsa ayar sayfası nedeni gösteriyor; daha önce sessizce boş kalıyordu.
+- 4777 adresini tarayıcıda açan eski sekmeler ve yer imleri ayar sayfasına (127.0.0.1:4778) yönlendiriliyor.
+
 ## 1.4.0
 - "Köprüyü durdur" artık köprüyü gerçekten kapatıyor: panelin kullandığı port kapanır, panelden gelen ödemeler bağlantı hatası alır ve Bağlantıyı Test Et başarısız olur.
 - Ayar sayfası ayrı portta (127.0.0.1:4778) çalışmaya devam eder; "Köprüyü başlat" düğmesi portu yeniden açar ve açıldığını doğrular.

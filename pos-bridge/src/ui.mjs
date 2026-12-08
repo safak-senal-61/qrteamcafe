@@ -150,6 +150,7 @@ async function load(){
   for(const k of ['adapter','deviceHost','devicePort','terminalId','merchantId'])$(k).value=s.config[k]??'';
   $('curVer').textContent=s.version;$('ver').textContent=' · v'+s.version;
   setPower(!!s.stopped);
+  if(s.error){$('powerMsg').textContent=s.error;$('powerMsg').className='msg bad'}
   $('auto').checked=!!s.autostart.enabled;
   $('auto').disabled=!s.autostart.supported;
   if(!s.autostart.supported)$('autoMsg').textContent='Otomatik başlatma yalnızca indirilen uygulamada kullanılabilir.';

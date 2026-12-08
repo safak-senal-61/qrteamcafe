@@ -15,11 +15,12 @@ const ADAPTERS = {
   gmp3,
 };
 
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
 const afterUpdate = process.argv.includes('--after-update');
 let bindAttempts = 0;
 const recent = [];
 let bridgeStopped = false;
+let bridgeError = '';
 const pushLog = (entry) => {
   recent.unshift({ at: new Date().toISOString(), ...entry });
   recent.length = Math.min(recent.length, 20);
@@ -126,6 +127,7 @@ async function handleUi(req, res) {
       },
       autostart: await autostartStatus(),
       stopped: bridgeStopped,
+      error: bridgeError,
       listenPort: config.listenPort,
       log: recent,
     }, origin);
@@ -201,6 +203,13 @@ async function handleApi(req, res) {
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204, corsHeaders(origin));
+    res.end();
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/') {
+    // Eski yer imleri ayar sayfasını 4777'de arıyor: doğru adrese yönlendir.
+    res.writeHead(302, { Location: uiUrl() });
     res.end();
     return;
   }
@@ -292,6 +301,7 @@ const apiServer = http.createServer(handleApi);
 /** Köprüyü kapatır: panel portu kapanır, panelden gelen istekler bağlantı hatası alır. */
 function stopBridge() {
   bridgeStopped = true;
+  bridgeError = '';
   if (!apiServer.listening) return;
   apiServer.close();
   if (typeof apiServer.closeAllConnections === 'function') apiServer.closeAllConnections();
@@ -299,38 +309,52 @@ function stopBridge() {
 }
 
 /** Köprüyü yeniden açar ve portun gerçekten dinlediğini doğrular. */
-function startBridge() {
+function startBridge(attempt = 0) {
   if (apiServer.listening) {
     bridgeStopped = false;
+    bridgeError = '';
     return Promise.resolve({ ok: true });
   }
 
   return new Promise((resolve) => {
     let settled = false;
-    const finish = (value) => {
-      if (settled) return;
-      settled = true;
+    const cleanup = () => {
       clearTimeout(timer);
       apiServer.off('listening', onListeningOnce);
       apiServer.off('error', onErrorOnce);
+    };
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
       resolve(value);
     };
     const onListeningOnce = () => {
       bridgeStopped = false;
+      bridgeError = '';
       console.log('[bridge] başlatıldı, port dinleniyor');
       finish({ ok: true });
     };
     const onErrorOnce = (error) => {
+      if (settled) return;
+      if (error.code === 'EADDRINUSE' && attempt < 40) {
+        // Güncelleme sonrası eski süreç henüz kapanmamış olabilir: kısa aralıkla yeniden dene.
+        settled = true;
+        cleanup();
+        setTimeout(() => resolve(startBridge(attempt + 1)), 500);
+        return;
+      }
       bridgeStopped = true;
-      const message =
+      bridgeError =
         error.code === 'EADDRINUSE'
           ? `Köprü portu (${config.listenPort}) başka bir uygulama tarafından kullanılıyor.`
           : error.message;
-      finish({ ok: false, message });
+      finish({ ok: false, message: bridgeError });
     };
     const timer = setTimeout(() => {
       bridgeStopped = true;
-      finish({ ok: false, message: 'Köprü portu açılamadı.' });
+      bridgeError = 'Köprü portu açılamadı.';
+      finish({ ok: false, message: bridgeError });
     }, 5000);
 
     apiServer.once('listening', onListeningOnce);
