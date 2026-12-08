@@ -345,26 +345,29 @@ export default function ProfilePage() {
   };
 
   const fetchStats = useCallback(async () => {
-    if (!customer?.id) return;
+    if (!customer?.id || !token) return;
     try {
-      const response = await axios.get(`${API_URL}/customers/${customer.id}/stats`);
+      const response = await axios.get(`${API_URL}/customers/${customer.id}/stats`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       setStats(response.data);
     } catch (error) {
       console.error('Error fetching stats:', error);
     }
-  }, [customer?.id]);
+  }, [customer?.id, token]);
 
   const fetchRecommendations = useCallback(async () => {
-    if (!customer?.id) return;
+    if (!customer?.id || !token) return;
     try {
       const response = await axios.get(`${API_URL}/customers/${customer.id}/recommendations`, {
-        params: { cafeId }
+        params: { cafeId },
+        headers: { Authorization: `Bearer ${token}` },
       });
       setRecommendations(response.data);
     } catch (error) {
       console.error('Error fetching recommendations:', error);
     }
-  }, [customer?.id, cafeId]);
+  }, [customer?.id, cafeId, token]);
 
   const fetchOrders = useCallback(async () => {
     if (!token) return;
