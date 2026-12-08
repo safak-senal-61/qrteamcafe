@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { getSql, camelize } from '../db';
 import { requireAuth, requireCafeAdmin } from '../auth';
-import { publish } from '../realtime';
+import { publish, refreshActiveTables } from '../realtime';
 import { HttpError, type AppEnv } from '../env';
 
 const orders = new Hono<AppEnv>();
@@ -105,10 +105,7 @@ orders.post('/orders', async (c) => {
   await publish(c.env, cafeId, 'newOrder', order, { roles: ['admin', 'waiter', 'kitchen'] });
   await publish(c.env, cafeId, 'tableStatusUpdate', { tableId, isOccupied: true }, { roles: ['admin', 'waiter'] });
 
-  const active = (await sql`
-    select count(*)::int as count from tables where cafe_id = ${cafeId} and is_occupied = true
-  `) as any[];
-  await publish(c.env, cafeId, 'activeTablesUpdate', active[0]?.count ?? 0, { roles: ['admin', 'waiter'] });
+  await refreshActiveTables(c.env, cafeId);
 
   return c.json(order, 201);
 });
@@ -182,6 +179,40 @@ orders.patch('/orders/:id/status', requireAuth, requireCafeAdmin, async (c) => {
   }
 
   return c.json(order);
+});
+
+/** Masanın açık hesabını kapatır (ödeme alındı) ve masayı boşaltır. */
+orders.post('/orders/table/:id/pay', requireAuth, requireCafeAdmin, async (c) => {
+  const tableId = c.req.param('id') as string;
+  const auth = c.get('auth')!;
+  const body = (await c.req.json().catch(() => null)) as Record<string, any> | null;
+  const paymentMethod = String(body?.paymentMethod ?? 'CASH').toUpperCase().slice(0, 20);
+
+  const sql = getSql(c.env);
+  const tables = (await sql`select id, cafe_id from tables where id = ${tableId} limit 1`) as any[];
+  if (!tables[0]) throw new HttpError(404, 'Masa bulunamadı');
+  if (auth.role === 'CAFE_ADMIN' && auth.cafeId !== tables[0].cafe_id) {
+    throw new HttpError(403, 'Başka bir işletmenin verisine erişemezsiniz');
+  }
+
+  const paid = (await sql`
+    update orders set status = 'PAID', "paymentStatus" = 'PAID', payment_method = ${paymentMethod},
+      delivered_at = coalesce(delivered_at, now()), updated_at = now()
+    where table_id = ${tableId} and status not in ('PAID', 'CANCELLED')
+    returning total_amount
+  `) as any[];
+  if (!paid.length) throw new HttpError(400, 'Bu masada açık sipariş yok.');
+
+  await sql`update tables set is_occupied = false, last_occupied_at = null, updated_at = now() where id = ${tableId}`;
+
+  const cafeId = tables[0].cafe_id as string;
+  const totalAmount = paid.reduce((sum, r) => sum + Number(r.total_amount), 0);
+
+  await publish(c.env, cafeId, 'tableStatusUpdate', { tableId, isOccupied: false }, { roles: ['admin', 'waiter'] });
+  await publish(c.env, cafeId, 'ordersUpdated', { tableId }, { roles: ['admin', 'waiter', 'kitchen'] });
+  await refreshActiveTables(c.env, cafeId);
+
+  return c.json({ message: 'Hesap kapatıldı', totalAmount });
 });
 
 export default orders;

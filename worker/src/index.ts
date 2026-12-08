@@ -59,6 +59,7 @@ app.get('/ws', async (c) => {
   const stub = c.env.ROOMS.get(c.env.ROOMS.idFromName(cafeId));
   const url = new URL('https://realtime/ws');
   url.searchParams.set('role', c.req.query('role') ?? 'client');
+  url.searchParams.set('cafeId', cafeId);
   const tableId = c.req.query('tableId');
   if (tableId) url.searchParams.set('tableId', tableId);
 
@@ -80,6 +81,7 @@ const handleSocketIo = async (c: any) => {
   target.searchParams.set('eio', '4');
   target.searchParams.set('role', url.searchParams.get('role') ?? 'admin');
   target.searchParams.set('tableId', url.searchParams.get('tableId') ?? '-');
+  target.searchParams.set('cafeId', cafeId);
 
   return stub.fetch(new Request(target.toString(), { headers: c.req.raw.headers }));
 };

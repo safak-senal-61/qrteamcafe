@@ -1,4 +1,8 @@
 import type { Env } from './env';
+import { getSql } from './db';
+
+const HEARTBEAT_MS = 20_000;
+const STALE_MS = 60_000;
 
 type Role = 'admin' | 'waiter' | 'client' | 'kitchen';
 
@@ -43,6 +47,15 @@ export class RealtimeHub {
       return Response.json({ sent: this.broadcast(body.event, body.payload, body.target ?? {}) });
     }
 
+    if (url.pathname === '/refresh-active') {
+      if (request.headers.get('x-realtime-secret') !== this.env.REALTIME_SECRET) {
+        return new Response('forbidden', { status: 403 });
+      }
+      const { cafeId } = (await request.json()) as { cafeId: string };
+      const count = await this.refreshActive(cafeId);
+      return Response.json({ count });
+    }
+
     if (url.pathname === '/stats') {
       const sockets = this.state.getWebSockets();
       return Response.json({ connections: sockets.length });
@@ -51,18 +64,99 @@ export class RealtimeHub {
     return new Response('not found', { status: 404 });
   }
 
+  /** Menüyü açık tutan müşteri sayısı (masa bazında). `exclude` kapanmakta olan soket. */
+  private presence(exclude: WebSocket | null = null): Record<string, number> {
+    const map: Record<string, number> = {};
+    for (const ws of this.state.getWebSockets()) {
+      if (ws === exclude) continue;
+      const tags = this.state.getTags(ws);
+      if (tags[0] !== 'client' || !tags[1] || tags[1] === '-') continue;
+      map[tags[1]] = (map[tags[1]] ?? 0) + 1;
+    }
+    return map;
+  }
+
+  /** Aktif masa = açık siparişi olan masa veya menüsü şu an açık olan masa. */
+  private async refreshActive(cafeId: string, exclude: WebSocket | null = null): Promise<number> {
+    let count = 0;
+    try {
+      const viewing = Object.keys(this.presence(exclude));
+      const sql = getSql(this.env);
+      const rows = (await sql.query(
+        `select count(*)::int as count from tables where cafe_id = $1 and (is_occupied = true or id = any($2::text[]))`,
+        [cafeId, viewing],
+      )) as any[];
+      count = rows[0]?.count ?? 0;
+    } catch (error) {
+      console.error('refreshActive failed', error);
+      return 0;
+    }
+    this.broadcast('activeTablesUpdate', count, { roles: ['admin', 'waiter'] });
+    return count;
+  }
+
+  private async onPresenceChange(cafeId: string, tableId: string, exclude: WebSocket | null) {
+    const viewers = this.presence(exclude)[tableId] ?? 0;
+    this.broadcast('tablePresence', { tableId, viewers, isViewing: viewers > 0 }, { roles: ['admin', 'waiter'] });
+    await this.refreshActive(cafeId, exclude);
+  }
+
+  /** Bir soket kapanırken (veya zaman aşımına uğrarken) varlık bilgisini günceller. */
+  private async dropSocket(ws: WebSocket) {
+    const tags = this.state.getTags(ws);
+    try {
+      ws.close();
+    } catch {
+      // zaten kapalı
+    }
+    if (tags[0] === 'client' && tags[1] && tags[1] !== '-' && tags[3] && tags[3] !== '-') {
+      await this.onPresenceChange(tags[3], tags[1], ws);
+    }
+  }
+
+  /** Engine.IO kalp atışı: yanıt vermeyen soketler kapatılır, varlık temizlenir. */
+  async alarm() {
+    const now = Date.now();
+    const sockets = this.state.getWebSockets();
+    for (const ws of sockets) {
+      const att = (ws.deserializeAttachment() ?? {}) as { lastSeen?: number };
+      if (now - (att.lastSeen ?? now) > STALE_MS) {
+        await this.dropSocket(ws);
+        continue;
+      }
+      const mode = this.state.getTags(ws)[2];
+      try {
+        if (mode === 'socket.io') ws.send('2');
+        else ws.send(JSON.stringify({ event: 'ping', payload: now }));
+      } catch {
+        await this.dropSocket(ws);
+      }
+    }
+    if (this.state.getWebSockets().length > 0) {
+      await this.state.storage.setAlarm(Date.now() + HEARTBEAT_MS);
+    }
+  }
+
   private handleUpgrade(request: Request, url: URL, mode: 'native' | 'socket.io'): Response {
     if (request.headers.get('Upgrade') !== 'websocket') {
       return new Response('expected websocket', { status: 426 });
     }
     const role = (url.searchParams.get('role') ?? 'client') as Role;
     const tableId = url.searchParams.get('tableId') ?? '-';
+    const cafeId = url.searchParams.get('cafeId') ?? '-';
 
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
 
-    this.state.acceptWebSocket(server, [role, tableId, mode]);
+    this.state.acceptWebSocket(server, [role, tableId, mode, cafeId]);
+    server.serializeAttachment({ lastSeen: Date.now() });
+    void this.state.storage.setAlarm(Date.now() + HEARTBEAT_MS).catch(() => {});
+
+    // Menüyü açan müşteri: masa anında "aktif" görünür.
+    if (role === 'client' && tableId !== '-' && cafeId !== '-') {
+      this.state.waitUntil(this.onPresenceChange(cafeId, tableId, null));
+    }
 
     if (mode === 'socket.io') {
       // Engine.IO açılış paketi
@@ -110,6 +204,7 @@ export class RealtimeHub {
     if (typeof message !== 'string') return;
 
     const mode = this.state.getTags(ws)[2] ?? 'native';
+    ws.serializeAttachment({ lastSeen: Date.now() });
 
     if (mode === 'socket.io') {
       this.handleSocketIoMessage(ws, message);
@@ -159,6 +254,11 @@ export class RealtimeHub {
           ws.send(`42${JSON.stringify(['pong', Date.now()])}`);
           return;
         }
+        if (event === 'joinAdmin' || event === 'joinWaiter') {
+          const cafeId = this.state.getTags(ws)[3] ?? '-';
+          ws.send(`42${JSON.stringify(['presenceSnapshot', this.presence()])}`);
+          if (cafeId !== '-') this.state.waitUntil(this.refreshActive(cafeId));
+        }
         if (typeof event === 'string' && (event.startsWith('join') || event === 'leave')) {
           const data = (payload ?? {}) as { tableId?: string };
           ws.send(`42${JSON.stringify(['joined', { event, tableId: data.tableId ?? null }])}`);
@@ -170,19 +270,11 @@ export class RealtimeHub {
   }
 
   async webSocketClose(ws: WebSocket) {
-    try {
-      ws.close();
-    } catch {
-      // zaten kapalı
-    }
+    await this.dropSocket(ws);
   }
 
   async webSocketError(ws: WebSocket) {
-    try {
-      ws.close();
-    } catch {
-      // yok say
-    }
+    await this.dropSocket(ws);
   }
 }
 
@@ -203,5 +295,19 @@ export async function publish(
     });
   } catch (error) {
     console.error('realtime publish failed', event, error);
+  }
+}
+
+/** Aktif masa sayısını (açık sipariş + menüsü açık masalar) yeniden hesaplayıp yayınlar. */
+export async function refreshActiveTables(env: Env, cafeId: string): Promise<void> {
+  try {
+    const stub = env.ROOMS.get(env.ROOMS.idFromName(cafeId));
+    await stub.fetch('https://realtime/refresh-active', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-realtime-secret': env.REALTIME_SECRET },
+      body: JSON.stringify({ cafeId }),
+    });
+  } catch (error) {
+    console.error('refreshActiveTables failed', error);
   }
 }
