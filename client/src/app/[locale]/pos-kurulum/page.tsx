@@ -80,13 +80,14 @@ const steps: Step[] = [
     icon: <ServerCog className="h-5 w-5" />,
     title: 'Köprüyü restoran bilgisayarına kur',
     summary:
-      'Köprü Node.js 18 veya üzeri ile çalışır, ek bağımlılık gerektirmez ve yalnızca kendi bilgisayarınızda (127.0.0.1) dinler.',
+      'Köprü qrders sunucusunda değil, kasadaki bilgisayarda çalışır. Node.js 18 veya üzeri gerekir, ek bağımlılık yoktur.',
     image: '/pos-kurulum/adim-4-kopru-kurulum.png',
     imageAlt: 'Terminalde köprü servisinin başlatılması ve yapılandırma dosyası',
     bullets: [
-      'Proje içindeki pos-bridge klasörünü bilgisayara kopyalayın.',
-      'bridge.config.example.json dosyasını bridge.config.json olarak kopyalayıp cihaz bilgilerini yazın.',
-      'npm start ile başlatın; ekranda adres, adaptör ve cihaz bilgisi görünür.',
+      'Hangi bilgisayar: POS cihazıyla aynı ağa bağlı kasa veya yönetim bilgisayarı.',
+      'Repo içindeki pos-bridge klasörünü bu bilgisayara kopyalayın (örn. C:\qrders-pos-bridge).',
+      'Windows: baslat.bat dosyasına çift tıklayın. macOS/Linux: baslat.command dosyasını çalıştırın.',
+      'İlk çalıştırmada bridge.config.json oluşur; adapter, deviceHost, devicePort ve terminalId alanlarını doldurun.',
       'Bilgisayar her açıldığında çalışması için Görev Zamanlayıcı (Windows) veya launchd (macOS) ile otomatik başlatın.',
     ],
   },
@@ -289,13 +290,25 @@ export default function PosKurulumPage() {
             Köprü kurulumu (teknik)
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            Köprü, projedeki pos-bridge klasöründe yer alır. Node.js 18 veya üzeri gerekir, ek paket
-            kurulumu yapılmaz.
+            Köprü, projedeki pos-bridge klasöründe yer alır ve web sunucusunda değil, işletmenin
+            kendi bilgisayarında çalışır. Bu bilgisayar POS cihazıyla aynı ağda olmalıdır. Köprü
+            yalnızca 127.0.0.1 adresinde dinlediği için internetten erişilemez. Node.js 18 veya
+            üzeri gerekir, ek paket kurulumu yapılmaz.
+          </p>
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+            Windows: pos-bridge klasöründeki baslat.bat dosyasına çift tıklayın. İlk açılışta
+            bridge.config.json oluşur, Not Defteri ile düzenleyip dosyayı tekrar çalıştırın.
           </p>
           <pre className="overflow-x-auto rounded-lg bg-slate-900 p-4 text-sm text-slate-100">
-{`cd pos-bridge
+{`# macOS / Linux
+cd pos-bridge
 cp bridge.config.example.json bridge.config.json
 # bridge.config.json içinde adapter, deviceHost ve devicePort değerlerini yazın
+npm start
+
+# Windows (PowerShell veya CMD)
+cd pos-bridge
+copy bridge.config.example.json bridge.config.json
 npm start`}
           </pre>
           <p className="text-sm text-slate-600 dark:text-slate-400">
