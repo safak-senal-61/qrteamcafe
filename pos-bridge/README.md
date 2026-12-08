@@ -5,13 +5,43 @@ Panel (`https://qrders.com.tr`) ile işletmenin yerel ağındaki POS cihazı ara
 güvenli sayfadan yerel `http://192.168.x.x` adresine istek atmayı engeller);
 bu servis `http://127.0.0.1:4777` üzerinde dinler ve cihazın protokolüne çevirir.
 
+## Nerede çalıştırılır?
+
+Köprü, qrders sunucusunda değil **işletmenin kendi bilgisayarında** çalışır.
+Bu bilgisayar, POS cihazıyla aynı ağa bağlı olan kasa veya yönetim bilgisayarıdır.
+Panelin açıldığı bilgisayar da genelde bu bilgisayardır.
+
+Köprü yalnızca `127.0.0.1` üzerinde dinlediği için internetten erişilemez; her
+işletme kendi bilgisayarında bir kez kurar. Sunucu tarafında ek kurulum gerekmez.
+
 ## Kurulum
 
-Restoran bilgisayarında Node.js 18 veya üzeri gerekir.
+Restoran bilgisayarında Node.js 18 veya üzeri gerekir (https://nodejs.org).
+
+### Windows
+
+1. `pos-bridge` klasörünü bilgisayara kopyalayın (örn. `C:\qrders-pos-bridge`).
+2. `baslat.bat` dosyasına çift tıklayın. İlk çalıştırmada `bridge.config.json`
+   dosyasını örnek dosyadan oluşturur ve sizi uyarır.
+3. `bridge.config.json` dosyasını Not Defteri ile açıp `adapter`, `deviceHost`,
+   `devicePort`, `terminalId` alanlarını cihazınıza göre düzenleyin.
+4. `baslat.bat` dosyasına tekrar çift tıklayın. Açılan pencere kapanmamalı.
+
+### macOS / Linux
 
 ```bash
 cd pos-bridge
 cp bridge.config.example.json bridge.config.json
+npm start
+```
+
+veya `baslat.command` dosyasına çift tıklayın.
+
+### Elle (tüm işletim sistemleri)
+
+```bash
+cd pos-bridge
+cp bridge.config.example.json bridge.config.json   # Windows: copy bridge.config.example.json bridge.config.json
 npm start
 ```
 
