@@ -25,7 +25,7 @@ const geistMono = localFont({
 });
 
 const SITE_URL = 'https://qrders.com.tr';
-const OG_IMAGE = '/og/og-cover.jpg';
+const OG_IMAGE = '/og/og-cover-v2.jpg';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -273,7 +273,7 @@ export default async function LocaleLayout({
                     width: 512,
                     height: 512,
                   },
-                  image: 'https://qrders.com.tr/og/og-cover.jpg',
+                  image: 'https://qrders.com.tr/og/og-cover-v2.jpg',
                   description:
                     'Kafeler ve restoranlar için QR menü, temassız sipariş ve masa yönetimi yazılımı.',
                   email: 'info@qrders.com.tr',

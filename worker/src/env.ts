@@ -20,6 +20,8 @@ export interface AuthUser {
   email: string;
   role: 'CAFE_ADMIN' | 'CUSTOMER' | 'WAITER' | 'SUPER_ADMIN';
   cafeId?: string;
+  /** Personel alt rolü (WAITER, CASHIER_WAITER, HEAD_WAITER, KITCHEN). */
+  staffRole?: string;
 }
 
 export type AppEnv = { Bindings: Env; Variables: { auth?: AuthUser } };

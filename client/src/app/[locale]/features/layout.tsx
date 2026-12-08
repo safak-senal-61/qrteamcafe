@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 
 const SITE_URL = 'https://qrders.com.tr';
-const OG_IMAGE = '/og/og-cover.jpg';
+const OG_IMAGE = '/og/og-cover-v2.jpg';
 
 export const metadata: Metadata = {
   title: 'Özellikler — QR Menü, Sipariş, Mutfak Ekranı',
