@@ -76,6 +76,36 @@ Token'ı `wrangler secret put CLOUDFLARE_API_TOKEN` ile ekleyin, GitHub Secrets 
 5. **Mevcut kayıtları ezmeyin.** Kurulum adımları elle yapılır; bu repo hiçbir DNS kaydını
    otomatik değiştirmez.
 
+### Kurulumu API ile tamamlama (tek komut)
+
+Elle panel adımları yerine, aynı üç işi (Email Routing'i açma, MX kayıtları, SPF `include`,
+DMARC `p=none`) tekrar çalıştırılabilir biçimde uygulayan bir betik var:
+
+```bash
+cd worker
+export CLOUDFLARE_API_TOKEN=...        # Email Routing Rules:Edit + DNS:Edit + Zone:Read
+export CLOUDFLARE_ZONE_ID=...
+npm run email:setup                    # deneme: hiçbir şeyi değiştirmez, planı yazar
+npm run email:setup:apply              # gerçekten uygular
+```
+
+Betik (`worker/scripts/setup-email-routing.mjs`):
+
+- `GET /zones/{zone}/email/routing` ile durumu okur, kapalıysa `POST .../email/routing/enable` çağırır.
+- `GET .../email/routing/dns` ile Cloudflare'ın istediği MX kayıtlarını alır, eksik olanları ekler;
+  aynı `name` + `content` zaten varsa dokunmaz.
+- Kök alan adındaki SPF TXT kaydına `include:_spf.mx.cloudflare.net` ekler; kayıt yoksa
+  `v=spf1 include:_spf.mx.cloudflare.net ~all` oluşturur.
+- `_dmarc.<domain>` kaydı yoksa `v=DMARC1; p=none; rua=mailto:dmarc@<domain>` ekler, varsa dokunmaz.
+
+Bu betik worker token'ı ile aynı token'ı kullanabilir; ancak DNS düzenleme izni (`Zone → DNS → Edit`)
+worker'ın çalışma zamanı token'ında **bulunmamalıdır**. Kurulum için ayrı, geçici bir token üretip
+iş bitince silin. Betik `--apply` verilmeden hiçbir değişiklik yapmaz.
+
+> MX kayıtlarını değiştirmek mevcut kurumsal posta akışını etkiler. Alan adında başka bir sağlayıcı
+> (Google Workspace, Yandex vb.) ile aktif posta kutusu varsa önce kontrol edin: Cloudflare Email
+> Routing, MX'i devraldığında o kutular posta almaz.
+
 ## Veritabanı
 
 Tablolar worker tarafından ilk istekte `create table if not exists` ile oluşturulur. Elle
@@ -136,9 +166,13 @@ başka kullanıcının kaydına erişim 404 döner.
 - Kullanıcı adı: 3–30 karakter, `^[a-z0-9](?:[a-z0-9._-]{1,28}[a-z0-9])$`, ard arda ayırıcı yok,
   yalnızca rakam olamaz.
 - Ayrılmış adlar: `admin`, `support`, `postmaster`, `info`, `abuse`, `security`, `noreply`, `sales`,
-  `billing`, `www`, `api`, `mail`, `qrders` ve benzeri (tam liste `worker/src/routes/email.ts`).
+  `billing`, `www`, `api`, `mail` ve benzeri (tam liste `worker/src/routes/email.ts`).
+- Marka koruması: kullanıcı adı `qrder`, `qrders`, `q.r.d.rs` ve türevlerini **içeremez**.
+  Karşılaştırma öncesi ad yalnızca harf ve rakamlara indirgenir (`q.r.d.rs` → `qrdrs`,
+  `QR-DERS` → `qrders`), bu yüzden nokta/tire/büyük harf oyunlarıyla da açılamaz.
 - Bir hesap için bir adres (`MAX_ADDRESSES_PER_USER = 1`).
-- Hedef adres qrders alan adı olamaz; kendi adresine yönlendirme engellenir.
+- Hedef adres qrders alan adı olamaz: kök alan adı, tüm alt alan adları (`mail.qrders.com.tr` gibi)
+  ve `qrder` / `qrders` / `q.r.d.rs` varyantları reddedilir; kendi adresine yönlendirme engellenir.
 - Rate limit (denetim tablosundan sayılır): adres oluşturma 5/saat, hedef işlemleri 10/saat,
   durum yenileme/açma-kapama 30/saat, silme 10/saat.
 - Her işlem `cafe_email_audit` tablosuna yazılır (eylem, adres, IP, zaman).
@@ -152,7 +186,7 @@ npm test        # Cloudflare yanıtları mock'lanır, ağa çıkılmaz
 npx tsc --noEmit
 ```
 
-Test kapsamı: kullanıcı adı doğrulama, ayrılmış adlar, hedef adres doğrulama, kural gövdesi,
+Test kapsamı: kullanıcı adı doğrulama, ayrılmış ve marka adları, hedef adres doğrulama, kural gövdesi,
 hedef listesi eşleme, aynı hedefin tekrar eklenmemesi, 429/403/502 hata eşlemesi.
 
 Uçtan uca test (staging önerilir):

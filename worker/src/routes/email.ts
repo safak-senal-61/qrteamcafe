@@ -44,6 +44,26 @@ const BLOCKED_DESTINATION_DOMAINS = new Set([
   'qrders.com.tr', 'www.qrders.com.tr', 'api.qrders.com.tr', 'example.com', 'localhost',
 ]);
 
+/**
+ * Marka koruması.
+ *
+ * qrders, qrder, q.r.d.rs gibi yazımların nokta/tire/alt çizgi ve büyük-küçük
+ * harf farklarıyla açılmasını engeller. Karşılaştırma öncesi ad yalnızca
+ * harf ve rakamlara indirgenir, böylece "q.r.d.rs" → "qrdrs",
+ * "QR-DERS" → "qrders" olur ve hepsi aynı kalıba düşer.
+ */
+const BRAND_PATTERN = /qrder|qrdrs/;
+
+/** Bir metni marka karşılaştırması için sadeleştirir. */
+export function normalizeBrandText(value: string): string {
+  return String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+/** Metin marka adının bir varyantını içeriyor mu? */
+export function isBrandTerm(value: string): boolean {
+  return BRAND_PATTERN.test(normalizeBrandText(value));
+}
+
 export interface UsernameCheck {
   ok: boolean;
   username: string;
@@ -69,6 +89,10 @@ export function validateUsername(raw: unknown): UsernameCheck {
   if (RESERVED_USERNAMES.has(username)) {
     return { ok: false, username, reason: 'Bu ad sistem için ayrılmış.' };
   }
+  // qrders / qrder / q.r.d.rs ve türevleri marka adına ayrılmıştır.
+  if (isBrandTerm(username)) {
+    return { ok: false, username, reason: 'Bu ad marka adına ayrılmış, kullanılamaz.' };
+  }
   if (/^\d+$/.test(username)) {
     return { ok: false, username, reason: 'Yalnızca rakamlardan oluşamaz.' };
   }
@@ -82,7 +106,13 @@ export function normalizeDestination(raw: unknown, ownDomain: string): string {
   if (value.length > 160) throw new HttpError(400, 'Hedef e-posta adresi çok uzun.');
   if (!DESTINATION_PATTERN.test(value)) throw new HttpError(400, 'Geçerli bir hedef e-posta adresi girin.');
   const domain = value.split('@')[1] ?? '';
-  if (domain === ownDomain.toLowerCase() || BLOCKED_DESTINATION_DOMAINS.has(domain)) {
+  const own = ownDomain.trim().toLowerCase();
+  // Kendi alan adımız ve tüm alt alan adları (mail.qrders.com.tr gibi) hedef olamaz.
+  if (domain === own || domain.endsWith(`.${own}`) || BLOCKED_DESTINATION_DOMAINS.has(domain)) {
+    throw new HttpError(400, 'Hedef adres qrders alan adı olamaz. Kişisel e-posta adresinizi girin.');
+  }
+  // qrders / qrder / q.r.d.rs varyantları marka alan adlarıdır; döngü oluşturmamak için reddedilir.
+  if (isBrandTerm(domain)) {
     throw new HttpError(400, 'Hedef adres qrders alan adı olamaz. Kişisel e-posta adresinizi girin.');
   }
   return value;

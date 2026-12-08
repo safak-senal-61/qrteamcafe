@@ -62,9 +62,29 @@ test('kullanıcı adı: ayrılmış ve geçersiz adlar reddedilir', () => {
   assert.equal(validateUsername('12345').ok, false);
 });
 
+test('kullanıcı adı: marka adı ve varyantları reddedilir', () => {
+  for (const name of [
+    'qrders',
+    'qrder',
+    'q.r.d.rs',
+    'QR-DERS',
+    'qrders1',
+    'qrder.destek',
+    'qrderscafe',
+    'q-r-d-e-r-s',
+  ]) {
+    assert.equal(validateUsername(name).ok, false, name);
+  }
+  assert.equal(validateUsername('kafe.destek').ok, true);
+});
+
 test('hedef adres: qrders alan adı ve geçersiz biçim reddedilir', () => {
   assert.equal(normalizeDestination('ahmet@gmail.com', 'qrders.com.tr'), 'ahmet@gmail.com');
   assert.throws(() => normalizeDestination('mail@qrders.com.tr', 'qrders.com.tr'));
+  assert.throws(() => normalizeDestination('mail@mail.qrders.com.tr', 'qrders.com.tr'));
+  assert.throws(() => normalizeDestination('mail@qrders.com', 'qrders.com.tr'));
+  assert.throws(() => normalizeDestination('mail@qrder.com', 'qrders.com.tr'));
+  assert.throws(() => normalizeDestination('mail@q.r.d.rs', 'qrders.com.tr'));
   assert.throws(() => normalizeDestination('gecersiz', 'qrders.com.tr'));
   assert.throws(() => normalizeDestination('', 'qrders.com.tr'));
 });

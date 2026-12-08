@@ -52,7 +52,15 @@ interface MailState {
   configured: boolean;
   domain: string;
   maxAddresses: number;
+  routingEnabled?: boolean | null;
   addresses: EmailAddress[];
+}
+
+interface Availability {
+  checking: boolean;
+  available: boolean | null;
+  reason?: string;
+  email?: string;
 }
 
 /** Axios hata yanıtından güvenli mesaj çıkarır. */
@@ -69,9 +77,12 @@ const STATUS_LABEL: Record<EmailAddress['forwardingStatus'], string> = {
 };
 
 const STATUS_CLASS: Record<EmailAddress['forwardingStatus'], string> = {
-  ACTIVE: 'bg-emerald-100 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-400',
-  PENDING: 'bg-amber-100 text-amber-700 hover:bg-amber-100 dark:bg-amber-900/30 dark:text-amber-400',
-  DISABLED: 'bg-slate-200 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300',
+  ACTIVE:
+    'bg-emerald-100 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-400',
+  PENDING:
+    'bg-amber-100 text-amber-700 hover:bg-amber-100 dark:bg-amber-900/30 dark:text-amber-400',
+  DISABLED:
+    'bg-slate-200 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300',
   NONE: 'bg-slate-100 text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-400',
 };
 
@@ -79,14 +90,10 @@ export default function CafeMailPage() {
   const [state, setState] = useState<MailState | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const [username, setUsername] = useState('');
-  const [availability, setAvailability] = useState<{
-    checking: boolean;
-    available: boolean | null;
-    reason?: string;
-    email?: string;
-  }>({ checking: false, available: null });
+  const [availability, setAvailability] = useState<Availability>({ checking: false, available: null });
   const [creating, setCreating] = useState(false);
 
   const [destination, setDestination] = useState('');
@@ -96,16 +103,19 @@ export default function CafeMailPage() {
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
   const availabilityTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Sırayla gelen uygunluk yanıtlarında eski isteğin sonucunun ekrana yazılmasını engeller.
+  const availabilityRequest = useRef(0);
 
   const addresses = state?.addresses ?? [];
   const address = addresses[0];
   const domain = state?.domain ?? 'qrders.com.tr';
   const atLimit = addresses.length >= (state?.maxAddresses ?? 1);
 
-  const load = useCallback(async (silent = false) => {
+  const load = useCallback(async (silent = false, refresh = false) => {
     if (!silent) setLoading(true);
+    if (refresh) setRefreshing(true);
     try {
-      const res = await api.get<MailState>('/email');
+      const res = await api.get<MailState>('/email', refresh ? { params: { refresh: 1 } } : undefined);
       setState(res.data);
       setLoadError(null);
     } catch (error) {
@@ -114,16 +124,19 @@ export default function CafeMailPage() {
       if (!silent) toast.error(message);
     } finally {
       if (!silent) setLoading(false);
+      if (refresh) setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    load();
+    load(false, true);
   }, [load]);
 
   useEffect(() => {
     if (availabilityTimer.current) clearTimeout(availabilityTimer.current);
     const value = username.trim().toLowerCase();
+    const requestId = ++availabilityRequest.current;
+
     if (value.length < 3) {
       setAvailability({ checking: false, available: null });
       return;
@@ -132,6 +145,7 @@ export default function CafeMailPage() {
     availabilityTimer.current = setTimeout(async () => {
       try {
         const res = await api.get('/email/availability', { params: { username: value } });
+        if (requestId !== availabilityRequest.current) return;
         setAvailability({
           checking: false,
           available: Boolean(res.data.available),
@@ -139,6 +153,7 @@ export default function CafeMailPage() {
           email: res.data.email,
         });
       } catch (error) {
+        if (requestId !== availabilityRequest.current) return;
         setAvailability({
           checking: false,
           available: false,
@@ -146,6 +161,7 @@ export default function CafeMailPage() {
         });
       }
     }, 450);
+
     return () => {
       if (availabilityTimer.current) clearTimeout(availabilityTimer.current);
     };
@@ -161,6 +177,7 @@ export default function CafeMailPage() {
         .split('@')[0]
         .replace(/[^a-z0-9._-]+/g, '.')
         .replace(/^\.+|\.+$/g, '')
+        .replace(/\.{2,}/g, '.')
         .slice(0, 24);
     } catch {
       return '';
@@ -190,7 +207,10 @@ export default function CafeMailPage() {
     if (!address) return;
     setSavingDestination(true);
     try {
-      const res = await api.post('/email/forwarding', { id: address.id, destination });
+      const res = await api.post('/email/forwarding', {
+        id: address.id,
+        destination: destination.trim(),
+      });
       toast.success(res.data.message || 'Hedef adres kaydedildi.');
       setDestination('');
       await load(true);
@@ -237,7 +257,7 @@ export default function CafeMailPage() {
       const res = await api.patch('/email/forwarding', {
         id: address.id,
         action: 'change',
-        destination: newDestination,
+        destination: newDestination.trim(),
       });
       toast.success(res.data.message || 'Hedef adres güncellendi.');
       setChangingDestination(false);
@@ -256,7 +276,25 @@ export default function CafeMailPage() {
       await navigator.clipboard.writeText(address.email);
       toast.success('Adres kopyalandı.');
     } catch {
-      toast.error('Kopyalanamadı. Adresi elle seçebilirsiniz.');
+      // Pano izni olmayan tarayıcılarda sessiz yedek yöntem.
+      try {
+        const field = document.createElement('textarea');
+        field.value = address.email;
+        field.setAttribute('readonly', '');
+        field.style.position = 'fixed';
+        field.style.opacity = '0';
+        document.body.appendChild(field);
+        field.select();
+        const copied = document.execCommand('copy');
+        document.body.removeChild(field);
+        if (copied) {
+          toast.success('Adres kopyalandı.');
+        } else {
+          toast.error('Kopyalanamadı. Adresi elle seçebilirsiniz.');
+        }
+      } catch {
+        toast.error('Kopyalanamadı. Adresi elle seçebilirsiniz.');
+      }
     }
   };
 
@@ -277,25 +315,33 @@ export default function CafeMailPage() {
     }
     if (availability.available === false) {
       return (
-        <span className="flex items-center gap-1 text-red-600">
-          <X className="h-3.5 w-3.5" /> {availability.reason || 'Kullanılamaz'}
+        <span className="flex items-start gap-1 text-red-600">
+          <X className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {availability.reason || 'Kullanılamaz'}
         </span>
       );
     }
-    return <span className="text-slate-500">En az 3 karakter, küçük harf ve rakam.</span>;
+    return (
+      <span className="text-slate-500">
+        3–30 karakter; küçük harf, rakam, nokta, tire ve alt çizgi kullanabilirsiniz.
+      </span>
+    );
   };
 
   if (loading) {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+      <div className="mx-auto w-full max-w-4xl space-y-6" aria-busy="true" aria-label="Cafe Maili yükleniyor">
+        <div className="space-y-2">
+          <div className="h-7 w-40 animate-pulse rounded-md bg-slate-200 dark:bg-slate-800" />
+          <div className="h-4 w-full max-w-xl animate-pulse rounded-md bg-slate-100 dark:bg-slate-800/60" />
+        </div>
+        <div className="h-56 animate-pulse rounded-xl border bg-slate-100 dark:border-slate-800 dark:bg-slate-800/60" />
       </div>
     );
   }
 
   if (loadError) {
     return (
-      <div className="mx-auto max-w-2xl p-6">
+      <div className="mx-auto w-full max-w-2xl">
         <Card className="border-red-200 dark:border-red-900/40">
           <CardContent className="space-y-3 pt-6">
             <div className="flex items-center gap-2 text-red-600">
@@ -313,19 +359,30 @@ export default function CafeMailPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
-      <div className="space-y-1">
-        <div className="flex items-center gap-2 text-slate-900 dark:text-slate-50">
-          <Mail className="h-5 w-5" />
-          <h1 className="text-2xl font-bold">Cafe Maili</h1>
+    <div className="mx-auto w-full max-w-4xl space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 text-slate-900 dark:text-slate-50">
+            <Mail className="h-5 w-5" />
+            <h1 className="text-2xl font-bold">Cafe Maili</h1>
+          </div>
+          <p className="max-w-2xl text-sm text-slate-600 dark:text-slate-400">
+            İşletmeniz için @{domain} adresi oluşturun, gelen e-postaları kendi e-posta adresinize
+            yönlendirin. Yönlendirme Cloudflare Email Routing üzerinden çalışır.
+          </p>
         </div>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          İşletmeniz için @{domain} adresi oluşturun, gelen e-postaları kendi e-posta adresinize
-          yönlendirin. Yönlendirme Cloudflare Email Routing üzerinden çalışır.
-        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => load(false, true)}
+          disabled={refreshing || loading}
+        >
+          <RefreshCw className={refreshing ? 'mr-2 h-4 w-4 animate-spin' : 'mr-2 h-4 w-4'} />
+          Durumu yenile
+        </Button>
       </div>
 
-      {!state?.configured && (
+      {state && !state.configured && (
         <Card className="border-amber-200 bg-amber-50 dark:border-amber-900/40 dark:bg-amber-900/10">
           <CardContent className="flex gap-3 pt-6">
             <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />
@@ -334,6 +391,21 @@ export default function CafeMailPage() {
               <p>
                 Sunucuda CLOUDFLARE_API_TOKEN, CLOUDFLARE_ZONE_ID ve CLOUDFLARE_ACCOUNT_ID tanımlanmalı.
                 Adres oluşturabilirsiniz, ancak yönlendirme aktif olmaz.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {state?.configured && state.routingEnabled === false && (
+        <Card className="border-amber-200 bg-amber-50 dark:border-amber-900/40 dark:bg-amber-900/10">
+          <CardContent className="flex gap-3 pt-6">
+            <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />
+            <div className="space-y-1 text-sm text-amber-900 dark:text-amber-200">
+              <p className="font-semibold">Cloudflare tarafında Email Routing kapalı görünüyor.</p>
+              <p>
+                Adresler oluşturulabilir, ancak gelen posta yönlendirilmez. Cloudflare panelinden
+                Email Routing&apos;i açın veya yöneticinize bildirin.
               </p>
             </div>
           </CardContent>
@@ -357,24 +429,30 @@ export default function CafeMailPage() {
                   onChange={(event) => setUsername(event.target.value.toLowerCase())}
                   placeholder={suggestedUsername || 'ornek.isletme'}
                   autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   maxLength={30}
+                  aria-describedby="username-hint"
                   className="sm:flex-1"
                 />
                 <span className="flex h-10 items-center rounded-md border bg-slate-50 px-3 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
                   @{domain}
                 </span>
               </div>
-              <div className="text-xs">{verificationHint()}</div>
+              <div id="username-hint" className="text-xs" aria-live="polite">
+                {verificationHint()}
+              </div>
               {availability.available === true && availability.email && (
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Oluşturulacak adres: <span className="font-medium">{availability.email}</span>
+                  Oluşturulacak adres:{' '}
+                  <span className="font-medium break-all">{availability.email}</span>
                 </p>
               )}
             </div>
 
             <Button
               onClick={handleCreate}
-              disabled={creating || !availability.available || atLimit}
+              disabled={creating || availability.checking || !availability.available || atLimit}
               className="w-full sm:w-auto"
             >
               {creating ? (
@@ -390,6 +468,7 @@ export default function CafeMailPage() {
               <ul className="mt-1 space-y-1">
                 <li>En az 3, en fazla 30 karakter; küçük harf, rakam, nokta, tire ve alt çizgi.</li>
                 <li>admin, support, postmaster, info, abuse, security gibi adlar ayrılmıştır.</li>
+                <li>qrders marka adı ve türevleri (qrder, q.r.d.rs) kullanılamaz.</li>
                 <li>Bir hesap için bir adres oluşturulabilir.</li>
               </ul>
             </div>
@@ -400,8 +479,8 @@ export default function CafeMailPage() {
       {address && (
         <Card>
           <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
-            <div className="space-y-1">
-              <CardTitle className="text-lg">{address.email}</CardTitle>
+            <div className="min-w-0 space-y-1">
+              <CardTitle className="break-all text-lg">{address.email}</CardTitle>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Oluşturuldu: {new Date(address.createdAt).toLocaleDateString('tr-TR')}
               </p>
@@ -412,7 +491,7 @@ export default function CafeMailPage() {
           </CardHeader>
           <CardContent className="space-y-5">
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" onClick={copyAddress}>
+              <Button variant="outline" size="sm" onClick={copyAddress} aria-label="Adresi kopyala">
                 <Copy className="mr-2 h-4 w-4" /> Adresi kopyala
               </Button>
               {address.destination && (
@@ -437,10 +516,17 @@ export default function CafeMailPage() {
                 <div className="space-y-1">
                   <Label htmlFor="destination">Hedef e-posta adresi</Label>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {address.email} adresine gelen e-postalar bu adrese yönlendirilir.
+                    <span className="break-all">{address.email}</span> adresine gelen e-postalar bu
+                    adrese yönlendirilir.
                   </p>
                 </div>
-                <div className="flex flex-col gap-2 sm:flex-row">
+                <form
+                  className="flex flex-col gap-2 sm:flex-row"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (!savingDestination && destination.trim()) handleSetDestination();
+                  }}
+                >
                   <Input
                     id="destination"
                     type="email"
@@ -448,8 +534,10 @@ export default function CafeMailPage() {
                     onChange={(event) => setDestination(event.target.value)}
                     placeholder="ornek@gmail.com"
                     autoComplete="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
                   />
-                  <Button onClick={handleSetDestination} disabled={savingDestination || !destination}>
+                  <Button type="submit" disabled={savingDestination || !destination.trim()}>
                     {savingDestination ? (
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     ) : (
@@ -457,18 +545,20 @@ export default function CafeMailPage() {
                     )}
                     Doğrulama gönder
                   </Button>
-                </div>
+                </form>
               </div>
             )}
 
             {address.destination && (
               <div className="space-y-3 rounded-lg border p-4 dark:border-slate-800">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
                       Yönlendirilen adres
                     </p>
-                    <p className="font-medium text-slate-900 dark:text-slate-50">{address.destination}</p>
+                    <p className="break-all font-medium text-slate-900 dark:text-slate-50">
+                      {address.destination}
+                    </p>
                   </div>
                   {address.verificationStatus === 'VERIFIED' ? (
                     <span className="flex items-center gap-1 text-sm text-emerald-600">
@@ -498,11 +588,17 @@ export default function CafeMailPage() {
                         Kapatıldığında adres e-posta kabul etmez.
                       </p>
                     </div>
-                    <Switch
-                      checked={address.forwardingStatus === 'ACTIVE'}
-                      disabled={busyAction !== null}
-                      onCheckedChange={handleToggle}
-                    />
+                    <span className="flex items-center gap-2">
+                      {(busyAction === 'enable' || busyAction === 'disable') && (
+                        <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
+                      )}
+                      <Switch
+                        checked={address.forwardingStatus === 'ACTIVE'}
+                        disabled={busyAction !== null}
+                        onCheckedChange={handleToggle}
+                        aria-label="Yönlendirmeyi aç veya kapat"
+                      />
+                    </span>
                   </div>
                 )}
               </div>
@@ -511,31 +607,55 @@ export default function CafeMailPage() {
             {changingDestination ? (
               <div className="space-y-2 rounded-lg border border-indigo-200 p-4 dark:border-indigo-900/40">
                 <Label htmlFor="newDestination">Yeni hedef adres</Label>
-                <div className="flex flex-col gap-2 sm:flex-row">
+                <form
+                  className="flex flex-col gap-2 sm:flex-row"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (!savingDestination && newDestination.trim()) handleChangeDestination();
+                  }}
+                >
                   <Input
                     id="newDestination"
                     type="email"
                     value={newDestination}
                     onChange={(event) => setNewDestination(event.target.value)}
                     placeholder="yeni@gmail.com"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
                   />
-                  <Button onClick={handleChangeDestination} disabled={savingDestination || !newDestination}>
+                  <Button type="submit" disabled={savingDestination || !newDestination.trim()}>
                     {savingDestination ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                     Kaydet
                   </Button>
-                  <Button variant="ghost" onClick={() => setChangingDestination(false)}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => {
+                      setChangingDestination(false);
+                      setNewDestination('');
+                    }}
+                    disabled={savingDestination}
+                  >
                     Vazgeç
                   </Button>
-                </div>
+                </form>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   Yeni adres de doğrulanmalıdır; doğrulanana kadar yönlendirme kapalı kalır.
                 </p>
               </div>
             ) : (
               <div className="flex flex-wrap gap-2 border-t pt-4 dark:border-slate-800">
-                <Button variant="outline" size="sm" onClick={() => setChangingDestination(true)}>
-                  Hedefi değiştir
-                </Button>
+                {address.destination && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setChangingDestination(true)}
+                    disabled={busyAction !== null}
+                  >
+                    Hedefi değiştir
+                  </Button>
+                )}
 
                 {address.destination && (
                   <AlertDialog>
@@ -575,7 +695,7 @@ export default function CafeMailPage() {
                   </AlertDialogTrigger>
                   <AlertDialogContent>
                     <AlertDialogHeader>
-                      <AlertDialogTitle>{address.email} silinsin mi?</AlertDialogTitle>
+                      <AlertDialogTitle className="break-all">{address.email} silinsin mi?</AlertDialogTitle>
                       <AlertDialogDescription>
                         Adres ve yönlendirme kuralı kalıcı olarak silinir. Bu işlem geri alınamaz.
                       </AlertDialogDescription>
