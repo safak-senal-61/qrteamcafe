@@ -1,5 +1,7 @@
 import http from 'node:http';
-import { config } from './config.mjs';
+import { config, saveSettings, isCompiled } from './config.mjs';
+import { renderUi } from './ui.mjs';
+import { autostartStatus, setAutostart, openBrowser } from './system.mjs';
 import { simulator } from './adapters/simulator.mjs';
 import { pax } from './adapters/pax.mjs';
 import { ingenico } from './adapters/ingenico.mjs';
@@ -12,7 +14,22 @@ const ADAPTERS = {
   gmp3,
 };
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
+const recent = [];
+const pushLog = (entry) => {
+  recent.unshift({ at: new Date().toISOString(), ...entry });
+  recent.length = Math.min(recent.length, 20);
+};
+const uiUrl = () => `http://127.0.0.1:${config.listenPort}`;
+
+/** Yönetim arayüzü yalnızca bu bilgisayardan, aynı kaynaktan gelen isteklere açıktır. */
+function isLocalUiRequest(req) {
+  const host = String(req.headers.host || '').toLowerCase();
+  const hostOk = host === `127.0.0.1:${config.listenPort}` || host === `localhost:${config.listenPort}`;
+  const origin = req.headers.origin;
+  const originOk = !origin || origin === `http://127.0.0.1:${config.listenPort}` || origin === `http://localhost:${config.listenPort}`;
+  return hostOk && originOk;
+}
 
 function corsHeaders(origin) {
   const allowed = config.allowedOrigins.includes(origin) ? origin : config.allowedOrigins[0];
@@ -78,6 +95,54 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(204, corsHeaders(origin));
     res.end();
     return;
+  }
+
+  if (url.pathname === '/' || url.pathname.startsWith('/api/')) {
+    if (!isLocalUiRequest(req)) {
+      json(res, 403, { ok: false, message: 'Yalnızca bu bilgisayardan erişilebilir' }, origin);
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/') {
+      const html = renderUi();
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(html);
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/api/status') {
+      json(res, 200, {
+        ok: true,
+        version: VERSION,
+        config: {
+          adapter: config.adapter,
+          deviceHost: config.deviceHost,
+          devicePort: config.devicePort,
+          terminalId: config.terminalId,
+          merchantId: config.merchantId,
+        },
+        autostart: await autostartStatus(),
+        log: recent,
+      }, origin);
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/settings') {
+      try {
+        saveSettings(await readBody(req));
+        json(res, 200, { ok: true }, origin);
+      } catch (error) {
+        json(res, 400, { ok: false, message: error.message }, origin);
+      }
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/autostart') {
+      const body = await readBody(req).catch(() => ({}));
+      json(res, 200, { ok: await setAutostart(Boolean(body.enabled)) }, origin);
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/quit') {
+      json(res, 200, { ok: true }, origin);
+      setTimeout(() => process.exit(0), 200);
+      return;
+    }
   }
 
   if (req.method === 'GET' && url.pathname === '/health') {
@@ -163,9 +228,11 @@ const server = http.createServer(async (req, res) => {
         } kod=${result.responseCode || '-'}`,
       );
 
+      pushLog({ amount, orderId: body.orderId, approved: Boolean(result.approved) });
       json(res, 200, { ok: true, adapter: adapter.name, ...result }, origin);
     } catch (error) {
       console.error('[pay] hata:', error.message);
+      pushLog({ amount, orderId: body.orderId, approved: false, error: true });
       json(res, 502, { ok: false, adapter: adapter.name, message: error.message }, origin);
     }
     return;
@@ -174,9 +241,30 @@ const server = http.createServer(async (req, res) => {
   json(res, 404, { ok: false, message: 'Bilinmeyen uç nokta' }, origin);
 });
 
-server.listen(config.listenPort, config.listenHost, () => {
+server.on('error', (error) => {
+  if (error.code === 'EADDRINUSE') {
+    // Köprü zaten çalışıyor: yeni bir kopya açmak yerine yönetim sayfasını göster.
+    console.log('QRders POS köprüsü zaten çalışıyor.');
+    if (!process.argv.includes('--background')) openBrowser(uiUrl());
+    setTimeout(() => process.exit(0), 300);
+    return;
+  }
+  console.error('Köprü başlatılamadı:', error.message);
+  process.exit(1);
+});
+
+server.listen(config.listenPort, config.listenHost, async () => {
   console.log('QRders POS köprüsü çalışıyor');
-  console.log(`  Adres   : http://${config.listenHost}:${config.listenPort}`);
+  console.log(`  Adres   : ${uiUrl()}`);
   console.log(`  Adaptör : ${config.adapter}`);
   console.log(`  Cihaz   : ${config.deviceHost}:${config.devicePort}`);
+
+  if (!isCompiled) return;
+  const background = process.argv.includes('--background');
+  if (!background) {
+    // İlk kurulumda bilgisayarla birlikte başlamayı açar ve yönetim sayfasını gösterir.
+    const status = await autostartStatus();
+    if (status.supported && !status.enabled) await setAutostart(true);
+    openBrowser(uiUrl());
+  }
 });

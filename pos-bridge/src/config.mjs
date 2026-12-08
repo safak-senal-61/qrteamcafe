@@ -1,4 +1,4 @@
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -26,6 +26,10 @@ const DEFAULTS = {
     'http://localhost:3100',
   ],
 };
+
+export const isCompiled = !/(^|[\\/])(node|bun)(\.exe)?$/i.test(process.execPath);
+export const appDir = isCompiled ? dirname(process.execPath) : root;
+export const configPath = resolve(appDir, 'bridge.config.json');
 
 function readConfigFile() {
   const exeDir = dirname(process.execPath); // tek dosyalı (Node.js gerektirmeyen) sürümde exe'nin yanı
@@ -62,3 +66,34 @@ export const config = {
   ...readConfigFile(),
   ...fromEnv(),
 };
+
+const EDITABLE = {
+  adapter: (v) => (['simulator', 'pax', 'ingenico', 'gmp3'].includes(String(v)) ? String(v) : undefined),
+  deviceHost: (v) => (/^[A-Za-z0-9.\-]{1,253}$/.test(String(v)) ? String(v) : undefined),
+  devicePort: (v) => (Number.isInteger(Number(v)) && Number(v) > 0 && Number(v) < 65536 ? Number(v) : undefined),
+  terminalId: (v) => String(v ?? '').slice(0, 64),
+  merchantId: (v) => String(v ?? '').slice(0, 64),
+  timeoutMs: (v) => (Number(v) >= 5000 && Number(v) <= 300000 ? Number(v) : undefined),
+};
+
+/** Arayüzden gelen ayarları doğrulayıp bridge.config.json'a yazar ve çalışan ayarı günceller. */
+export function saveSettings(input) {
+  const next = {};
+  for (const [key, check] of Object.entries(EDITABLE)) {
+    if (input[key] === undefined) continue;
+    const value = check(input[key]);
+    if (value !== undefined) next[key] = value;
+  }
+  let current = {};
+  if (existsSync(configPath)) {
+    try {
+      current = JSON.parse(readFileSync(configPath, 'utf8'));
+    } catch {
+      current = {};
+    }
+  }
+  const merged = { ...current, ...next };
+  writeFileSync(configPath, JSON.stringify(merged, null, 2));
+  Object.assign(config, next);
+  return next;
+}

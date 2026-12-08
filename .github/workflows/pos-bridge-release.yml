@@ -21,7 +21,7 @@ jobs:
       - name: Build standalone binaries
         run: |
           mkdir -p dist
-          bun build --compile --target=bun-windows-x64 src/index.mjs --outfile dist/qrders-pos-bridge-windows-x64.exe
+          bun build --compile --target=bun-windows-x64 --windows-hide-console --windows-icon=assets/icon.ico --windows-title="QRders POS Köprüsü" --windows-publisher=qrders --windows-version=1.1.0.0 src/index.mjs --outfile dist/qrders-pos-bridge-windows-x64.exe
           bun build --compile --target=bun-darwin-arm64 src/index.mjs --outfile dist/qrders-pos-bridge-macos-arm64
           bun build --compile --target=bun-darwin-x64 src/index.mjs --outfile dist/qrders-pos-bridge-macos-x64
           bun build --compile --target=bun-linux-x64 src/index.mjs --outfile dist/qrders-pos-bridge-linux-x64

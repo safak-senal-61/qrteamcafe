@@ -20,9 +20,14 @@ işletme kendi bilgisayarında bir kez kurar. Sunucu tarafında ek kurulum gerek
 
 GitHub Releases sayfasından işletim sisteminize uygun tek dosyayı indirin
 (`qrders-pos-bridge-windows-x64.exe`, `-macos-arm64`, `-macos-x64`, `-linux-x64`).
-Node.js kurulumu gerekmez. Dosyaya çift tıklayın; simülatör modunda hemen çalışır.
-Gerçek cihaz için `bridge.config.json` dosyasını (örnek dosyadan kopyalayın)
-exe ile aynı klasöre koyun.
+Node.js kurulumu gerekmez. Dosyaya çift tıklayın: köprü arka planda başlar, tarayıcıda ayar sayfası
+(`http://127.0.0.1:4777`) açılır. Cihaz IP'si, terminal no vb. bu sayfadan girilir.
+
+- Pencere açık tutmak gerekmez; konsol penceresi yoktur.
+- İlk açılışta bilgisayarla birlikte otomatik başlama açılır (sayfadan kapatılabilir).
+- Ayar sayfasını kapatmak köprüyü durdurmaz. Durdurmak için sayfadaki
+  "Köprüyü durdur" düğmesini kullanın.
+- Uygulamaya tekrar çift tıklamak yeni kopya açmaz, ayar sayfasını gösterir.
 
 Bu dosyalar `pos-bridge-v*` etiketi atıldığında GitHub Actions ile otomatik üretilir.
 

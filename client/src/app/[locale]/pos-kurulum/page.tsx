@@ -96,7 +96,8 @@ const steps: Step[] = [
     bullets: [
       'Hangi bilgisayar: POS cihazıyla aynı ağa bağlı kasa veya yönetim bilgisayarı.',
       'GitHub Releases sayfasından işletim sisteminize uygun dosyayı indirin (Windows için qrders-pos-bridge-windows-x64.exe). Node.js gerekmez.',
-      'Dosyaya çift tıklayın; pencere açık kaldığı sürece köprü çalışır. Gerçek cihaz için bridge.config.json dosyasını exe ile aynı klasöre koyun.',
+      'Dosyaya çift tıklayın. Köprü arka planda çalışır, pencere açık tutmanız gerekmez; bilgisayar açıldığında kendiliğinden başlar.',
+      'Açılan ayar sayfasında (127.0.0.1:4777) cihaz türünü, IP adresini, portu ve terminal numarasını girip Kaydet deyin.',
       'İlk çalıştırmada bridge.config.json oluşur; adapter, deviceHost, devicePort ve terminalId alanlarını doldurun.',
       'Bilgisayar her açıldığında çalışması için Görev Zamanlayıcı (Windows) veya launchd (macOS) ile otomatik başlatın.',
     ],
@@ -236,7 +237,7 @@ export default function PosKurulumPage() {
           <h2 className="text-2xl font-bold tracking-tight text-[#1c231e]">POS köprüsünü indir</h2>
           <p className="text-sm text-[#6f776c]">
             Tek dosyadır. Node.js veya başka bir program kurmanız gerekmez; indirip çift tıklamanız yeterli.
-            Pencere açık kaldığı sürece köprü çalışır.
+            Köprü arka planda çalışır ve bilgisayarla birlikte başlar.
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
             {downloads.map((d) => (
@@ -327,17 +328,9 @@ export default function PosKurulumPage() {
           </p>
           <p className="text-sm font-medium text-[#3d453f]">
             Windows: indirdiğiniz qrders-pos-bridge-windows-x64.exe dosyasına çift tıklayın.
-            Cihaz ayarları için bridge.config.json dosyasını exe ile aynı klasöre koyup Not Defteri ile düzenleyin.
+            Cihaz ayarlarını açılan ayar sayfasından girersiniz; dosya düzenlemeniz gerekmez.
           </p>
-          <pre className="overflow-x-auto rounded-lg bg-[#1c231e] p-4 text-sm text-[#f4f1e9]">
-{`// bridge.config.json (qrders-pos-bridge.exe ile aynı klasöre koyun)
-{
-  "adapter": "pax",
-  "deviceHost": "192.168.1.50",
-  "devicePort": 8080,
-  "terminalId": "BANKANIN_VERDIGI_NO"
-}`}
-          </pre>
+          
           <p className="text-sm text-[#6f776c]">
             Varsayılan adres http://127.0.0.1:4777. Servis çalıştığında panelde Bağlantıyı Test Et
             butonu köprüyü ve cihazı ayrı ayrı kontrol eder.
