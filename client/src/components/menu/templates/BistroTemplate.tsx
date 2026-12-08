@@ -1,5 +1,4 @@
 import { TemplateProps } from './types';
-import { useParams } from 'next/navigation';
 import { useRouter } from '@/navigation';
 import { ProductCard } from '@/components/menu/ProductCard';
 import { CartSheet } from '@/components/menu/CartSheet';
@@ -50,8 +49,6 @@ export function BistroTemplate({
 }: TemplateProps) {
   const t = useTranslations('Menu');
   const router = useRouter();
-  const params = useParams();
-  const locale = params.locale as string;
   const coverImage = getMediaUrl(cafe.coverImage) || 'https://images.unsplash.com/photo-1559339352-11d035aa65de?q=80&w=1974&auto=format&fit=crop';
   const logoImage = getMediaUrl(cafe.logo) || 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?q=80&w=200&auto=format&fit=crop';
 
@@ -69,7 +66,7 @@ export function BistroTemplate({
         <div className="absolute top-4 right-4 z-50 flex gap-2">
           {customer ? (
             <div 
-              onClick={() => router.push(`/${locale}/menu/${cafe.id}/profile`)}
+              onClick={() => router.push(`/menu/${cafe.id}/profile`)}
               className="flex items-center gap-2 px-4 py-2 rounded-sm bg-[#f8f5e6] shadow-lg border-2 border-stone-800 cursor-pointer active:scale-95 transition-all hover:bg-orange-50 text-stone-800 font-bold tracking-wide"
             >
               <User className="h-4 w-4" />

@@ -293,9 +293,9 @@ export default function ProfilePage() {
   const router = useRouter();
   const params = useParams();
   const cafeId = params.cafeId as string;
-  const locale = params.locale as string;
 
-  const { customer, logout, token, setCustomer } = useCustomerStore();
+  const { customer, logout, token, setCustomer, _hasHydrated } = useCustomerStore();
+  const hasHydrated = _hasHydrated;
   const [activeTab, setActiveTab] = useState('panel');
   const [orders, setOrders] = useState<Order[]>([]);
   const [stats, setStats] = useState<CustomerStats | null>(null);
@@ -386,8 +386,11 @@ export default function ProfilePage() {
   }, [token]);
 
   useEffect(() => {
+    // Wait for the persisted session to be restored before deciding the user is a guest.
+    if (!hasHydrated) return;
+
     if (!customer) {
-      router.push(`/${locale}/menu/${cafeId}`);
+      router.replace(`/menu/${cafeId}`);
       return;
     }
 
@@ -397,7 +400,7 @@ export default function ProfilePage() {
     fetchOrders();
     fetchStats();
     fetchRecommendations();
-  }, [customer, cafeId, locale, router, fetchOrders, fetchStats, fetchRecommendations]);
+  }, [customer, cafeId, router, fetchOrders, fetchStats, fetchRecommendations, hasHydrated]);
 
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -475,7 +478,7 @@ export default function ProfilePage() {
       });
       toast.success('Hesabınız silindi');
       logout();
-      router.push(`/${locale}/menu/${cafeId}`);
+      router.push(`/menu/${cafeId}`);
     } catch (error) {
       console.error('Error deleting account:', error);
       toast.error('Hesap silinemedi');
@@ -484,7 +487,7 @@ export default function ProfilePage() {
 
   const handleLogout = () => {
     logout();
-    router.push(`/${locale}/menu/${cafeId}`);
+    router.push(`/menu/${cafeId}`);
     toast.success('Çıkış yapıldı');
   };
 
@@ -496,7 +499,7 @@ export default function ProfilePage() {
   };
 
   const handleBack = () => {
-    router.push(`/${locale}/menu/${cafeId}`);
+    router.push(`/menu/${cafeId}`);
   };
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
