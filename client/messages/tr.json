@@ -60,6 +60,7 @@
   },
   "Navigation": {
     "home": "Anasayfa",
+    "posGuide": "POS Kurulum Rehberi",
     "features": "Özellikler",
     "pricing": "Fiyatlandırma",
     "integrations": "Entegrasyonlar",

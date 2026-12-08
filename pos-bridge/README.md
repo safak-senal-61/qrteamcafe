@@ -1,0 +1,76 @@
+# QRders POS Köprüsü
+
+Panel (`https://qrders.com.tr`) ile işletmenin yerel ağındaki POS cihazı arasında
+çalışan küçük bir köprü servisi. Panel doğrudan cihaza konuşamaz (tarayıcılar
+güvenli sayfadan yerel `http://192.168.x.x` adresine istek atmayı engeller);
+bu servis `http://127.0.0.1:4777` üzerinde dinler ve cihazın protokolüne çevirir.
+
+## Kurulum
+
+Restoran bilgisayarında Node.js 18 veya üzeri gerekir.
+
+```bash
+cd pos-bridge
+cp bridge.config.example.json bridge.config.json
+npm start
+```
+
+Ekran çıktısı:
+
+```
+QRders POS köprüsü çalışıyor
+  Adres   : http://127.0.0.1:4777
+  Adaptör : simulator
+  Cihaz   : 192.168.1.50:8080
+```
+
+Simülatör modunda fiziksel cihaz gerekmez; panelden gönderilen tutar 2 saniye
+sonra onaylı döner. Gerçek cihaza geçmek için `bridge.config.json` içindeki
+`adapter` alanını `pax`, `ingenico` veya `gmp3` yapıp cihaz bilgilerini gir.
+
+## Ayarlar
+
+| Alan | Açıklama |
+| --- | --- |
+| `listenHost` / `listenPort` | Köprünün dinlediği adres. Varsayılan `127.0.0.1:4777`. |
+| `adapter` | `simulator`, `pax`, `ingenico`, `gmp3` |
+| `deviceHost` / `devicePort` | POS cihazının ağ adresi ve ECR portu |
+| `terminalId` | Bankanın verdiği terminal numarası |
+| `merchantId` | Üye iş yeri numarası |
+| `timeoutMs` | Cihaz yanıtı için üst sınır |
+
+Ortam değişkenleriyle de verilebilir: `POS_LISTEN_PORT`, `POS_ADAPTER`,
+`POS_DEVICE_HOST`, `POS_DEVICE_PORT`, `POS_TERMINAL_ID`, `POS_MERCHANT_ID`.
+
+## Uç noktalar
+
+- `GET /health` — köprü durumu ve aktif adaptör
+- `GET /config` — aktif ayarlar
+- `POST /probe` — cihaz portuna erişim testi
+- `POST /pay` — ödeme gönderimi
+
+```bash
+curl -s http://127.0.0.1:4777/health
+curl -s -X POST http://127.0.0.1:4777/pay \
+  -H 'Content-Type: application/json' \
+  -d '{"amount":120.00,"orderId":"test-1"}'
+```
+
+## Adaptörler
+
+- **simulator**: cihazsız test.
+- **pax**: POSLink semi-integration, TCP üzerinden XML satış mesajı.
+- **ingenico**: Telium ECR, STX/ETX çerçeveli satış mesajı.
+- **gmp3**: yeni nesil ökc – harici EFT-POS haberleşmesi için uzunluk önekli iskelet.
+
+Mesaj alanları bankanın entegrasyon kitine göre değişebilir. Her adaptörde
+`buildSaleMessage` tek yerde durur; bankanın dokümanındaki alan adları/ sırası
+farklıysa yalnızca o fonksiyon güncellenir. Onay kodu, yanıt kodu ve red nedeni
+panele aynen döner.
+
+## Güvenlik
+
+- Servis yalnızca `127.0.0.1` üzerinde dinler; ağdaki başka makineler erişemez.
+- CORS yalnızca `qrders.com.tr` ve yerel geliştirme adreslerine izin verir.
+- Kart bilgisi hiçbir aşamada köprüden geçmez; yalnızca tutar ve referans gider.
+- Cihazın kendi banka bağlantısı ve üye iş yeri anlaşması kullanılır.

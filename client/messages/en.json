@@ -59,6 +59,7 @@
   },
   "Navigation": {
     "home": "Home",
+    "posGuide": "POS Setup Guide",
     "features": "Features",
     "pricing": "Pricing",
     "integrations": "Integrations",
