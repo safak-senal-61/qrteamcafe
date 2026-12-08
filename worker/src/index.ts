@@ -62,6 +62,29 @@ app.get('/ws', async (c) => {
   return stub.fetch(new Request(url.toString(), { headers: c.req.raw.headers }));
 });
 
+/**
+ * Socket.IO istemcisi (Engine.IO v4, websocket transport) için giriş noktası.
+ * İstemci `cafeId` bilgisini query'de gönderir; bağlantı ilgili kafe odasına
+ * yönlendirilir ve oda Engine.IO çerçeveleriyle konuşur.
+ */
+const handleSocketIo = async (c: any) => {
+  const url = new URL(c.req.url);
+  const cafeId = url.searchParams.get('cafeId');
+  if (!cafeId) return c.json({ message: 'cafeId gerekli' }, 400);
+
+  const stub = c.env.ROOMS.get(c.env.ROOMS.idFromName(cafeId));
+  const target = new URL('https://realtime/socket.io/');
+  target.searchParams.set('eio', '4');
+  target.searchParams.set('role', url.searchParams.get('role') ?? 'admin');
+  target.searchParams.set('tableId', url.searchParams.get('tableId') ?? '-');
+
+  return stub.fetch(new Request(target.toString(), { headers: c.req.raw.headers }));
+};
+
+app.get('/socket.io/', handleSocketIo);
+app.get('/socket.io', handleSocketIo);
+app.get('/socket.io/*', handleSocketIo);
+
 app.route('/', authRoutes);
 app.route('/', menuRoutes);
 app.route('/', cafeRoutes);

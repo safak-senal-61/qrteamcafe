@@ -147,6 +147,7 @@ export default function MenuClient({
       socket = io(API_URL, {
         transports: ['websocket'],
         reconnection: true,
+        query: { cafeId, role: 'client', tableId: currentTableId },
       });
 
       socket.on('connect', () => {

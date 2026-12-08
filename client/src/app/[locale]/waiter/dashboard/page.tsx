@@ -211,12 +211,14 @@ export default function WaiterDashboard() {
     socket.on('orderStatusUpdate', handleOrderStatusUpdate);
     socket.on('waiterCall', handleWaiterCall);
     socket.on('activeTablesUpdate', handleTableUpdate);
+    socket.on('tableStatusUpdate', handleTableUpdate);
 
     return () => {
       socket.off('newOrder', handleNewOrder);
       socket.off('orderStatusUpdate', handleOrderStatusUpdate);
       socket.off('waiterCall', handleWaiterCall);
       socket.off('activeTablesUpdate', handleTableUpdate);
+      socket.off('tableStatusUpdate', handleTableUpdate);
     };
   }, [socket, fetchData, toast, audioEnabled, playNotificationSound]);
 

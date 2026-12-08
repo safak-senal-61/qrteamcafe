@@ -68,6 +68,7 @@ export function WaiterSocketProvider({ children }: { children: React.ReactNode }
     const newSocket = io(API_URL, {
       transports: ['websocket'],
       reconnection: true,
+      query: { cafeId, role: 'waiter' },
     });
 
     newSocket.on('connect', () => {

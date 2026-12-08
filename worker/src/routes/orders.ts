@@ -105,6 +105,11 @@ orders.post('/orders', async (c) => {
   await publish(c.env, cafeId, 'newOrder', order, { roles: ['admin', 'waiter', 'kitchen'] });
   await publish(c.env, cafeId, 'tableStatusUpdate', { tableId, isOccupied: true }, { roles: ['admin', 'waiter'] });
 
+  const active = (await sql`
+    select count(*)::int as count from tables where cafe_id = ${cafeId} and is_occupied = true
+  `) as any[];
+  await publish(c.env, cafeId, 'activeTablesUpdate', active[0]?.count ?? 0, { roles: ['admin', 'waiter'] });
+
   return c.json(order, 201);
 });
 

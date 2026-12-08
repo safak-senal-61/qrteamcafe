@@ -62,6 +62,7 @@ export function AdminSocketProvider({ children }: { children: React.ReactNode })
     const newSocket = io(API_URL, {
       transports: ['websocket'],
       reconnection: true,
+      query: { cafeId, role: 'admin' },
       auth: {
         token,
       },
