@@ -212,7 +212,7 @@ async function applyPasswordReset(c: any, email: string, code: string, newPasswo
   if (newPassword.length < (audience === 'admin' ? 8 : 6)) {
     throw new HttpError(400, `Şifre en az ${audience === 'admin' ? 8 : 6} karakter olmalıdır.`);
   }
-  if (audience === 'admin' && (!/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !(/[0-9]/.test(newPassword) || /\\W/.test(newPassword)))) {
+  if (audience === 'admin' && (!/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !(/[0-9]/.test(newPassword) || /\W/.test(newPassword)))) {
     throw new HttpError(400, 'Şifre en az 1 büyük harf, 1 küçük harf ve 1 rakam veya özel karakter içermelidir.');
   }
   const sql = getSql(c.env);
@@ -227,7 +227,7 @@ async function applyPasswordReset(c: any, email: string, code: string, newPasswo
 auth.post('/auth/forgot-password', async (c) => {
   const body = await c.req.json().catch(() => null);
   const email = String(body?.email ?? '').trim().toLowerCase();
-  if (!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new HttpError(400, 'Geçerli bir e-posta adresi giriniz.');
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, 'Geçerli bir e-posta adresi giriniz.');
   return issuePasswordResetCode(c, email, 'admin');
 });
 
@@ -235,7 +235,7 @@ auth.post('/auth/verify-code', async (c) => {
   const body = await c.req.json().catch(() => null);
   const email = String(body?.email ?? '').trim().toLowerCase();
   const code = String(body?.code ?? '').trim();
-  if (!email || !/^\\d{6}$/.test(code)) throw new HttpError(400, 'Geçersiz veya süresi dolmuş kod.');
+  if (!email || !/^\d{6}$/.test(code)) throw new HttpError(400, 'Geçersiz veya süresi dolmuş kod.');
   return verifyPasswordResetCode(c, email, code, 'admin');
 });
 
@@ -244,24 +244,8 @@ auth.post('/auth/reset-password', async (c) => {
   const email = String(body?.email ?? '').trim().toLowerCase();
   const code = String(body?.code ?? '').trim();
   const newPassword = String(body?.newPassword ?? '');
-  if (!email || !/^\\d{6}$/.test(code) || !newPassword) throw new HttpError(400, 'E-posta, doğrulama kodu ve yeni şifre gerekli.');
+  if (!email || !/^\d{6}$/.test(code) || !newPassword) throw new HttpError(400, 'E-posta, doğrulama kodu ve yeni şifre gerekli.');
   return applyPasswordReset(c, email, code, newPassword, 'admin');
-});
-
-auth.post('/auth/customer/forgot-password', async (c) => {
-  const body = await c.req.json().catch(() => null);
-  const email = String(body?.email ?? '').trim().toLowerCase();
-  if (!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new HttpError(400, 'Geçerli bir e-posta adresi giriniz.');
-  return issuePasswordResetCode(c, email, 'customer');
-});
-
-auth.post('/auth/customer/reset-password', async (c) => {
-  const body = await c.req.json().catch(() => null);
-  const email = String(body?.email ?? '').trim().toLowerCase();
-  const code = String(body?.code ?? '').trim();
-  const newPassword = String(body?.newPassword ?? '');
-  if (!email || !/^\\d{6}$/.test(code) || !newPassword) throw new HttpError(400, 'E-posta, doğrulama kodu ve yeni şifre gerekli.');
-  return applyPasswordReset(c, email, code, newPassword, 'customer');
 });
 
 /** İşletme yöneticisi girişi (admin paneli). */
@@ -334,48 +318,6 @@ auth.get('/auth/me', requireAuth, async (c) => {
   }
 
   return c.json({ sub: auth.sub, email: auth.email, role: auth.role, cafeId: auth.cafeId });
-});
-
-/** Menü müşterisi girişi. */
-auth.post('/auth/customer/login', async (c) => {
-  const body = await c.req.json().catch(() => null);
-  const email = String(body?.email ?? '').trim().toLowerCase();
-  const password = String(body?.password ?? '');
-
-  if (!email || !password) throw new HttpError(400, 'E-posta ve şifre gerekli');
-
-  const sql = getSql(c.env);
-  const rows = (await sql`
-    select id, name, email, password_hash, is_verified, loyalty_points, referral_code
-    from customers where lower(email) = ${email} limit 1
-  `) as any[];
-
-  const customer = rows[0];
-  if (!customer || !customer.password_hash) {
-    throw new HttpError(401, 'E-posta veya şifre hatalı.');
-  }
-
-  const valid = await compare(password, customer.password_hash);
-  if (!valid) throw new HttpError(401, 'E-posta veya şifre hatalı.');
-  if (!customer.is_verified) throw new HttpError(401, 'Hesabınız henüz doğrulanmamış.');
-
-  const token = await signToken(c.env.JWT_SECRET, {
-    sub: customer.id,
-    email: customer.email,
-    role: 'CUSTOMER',
-  });
-
-  return c.json({
-    token,
-    access_token: token,
-    customer: {
-      id: customer.id,
-      name: customer.name,
-      email: customer.email,
-      loyaltyPoints: customer.loyalty_points ?? 0,
-      referralCode: customer.referral_code ?? null,
-    },
-  });
 });
 
 export default auth;

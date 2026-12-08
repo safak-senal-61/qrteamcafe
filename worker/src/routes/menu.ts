@@ -51,7 +51,11 @@ menu.get('/products', async (c) => {
   const cafeId = c.req.query('cafeId');
   if (!cafeId) throw new HttpError(400, 'cafeId gerekli');
   const sql = getSql(c.env);
-  const rows = (await sql`select * from products where cafe_id = ${cafeId}`) as any[];
+  const rows = (await sql`
+    select p.*,
+      coalesce((select json_agg(json_build_object('id', r."B")) from "_ProductRecommendations" r where r."A" = p.id), '[]') as recommendations
+    from products p where p.cafe_id = ${cafeId}
+  `) as any[];
   const list = rows.map((r) => {
     const p = camelize<any>(r);
     return { ...p, image: p.imageUrl ?? null };

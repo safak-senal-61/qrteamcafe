@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
-import { LogOut, User, ShoppingBag, Clock, ChevronRight, Loader2, Star, TrendingUp, Trophy, Heart, ArrowLeft, Mail, Phone, Lock, Trash2, Shield, Key, AlertTriangle, Settings, CheckCircle2, ChevronDown, Filter, Sparkles, Camera } from 'lucide-react';
+import { LogOut, User, ShoppingBag, Clock, ChevronRight, Loader2, Star, TrendingUp, Trophy, Heart, ArrowLeft, Mail, Phone, Trash2, AlertTriangle, Settings, CheckCircle2, ChevronDown, Filter, Sparkles, Camera } from 'lucide-react';
 import { toast } from 'sonner';
 import { API_URL } from '@/lib/api';
 import axios from 'axios';
@@ -309,8 +309,6 @@ export default function ProfilePage() {
   const [name, setName] = useState(customer?.name || '');
   const [phone, setPhone] = useState(customer?.phone || '');
   const [email, setEmail] = useState(customer?.email || '');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [loadingUpdate, setLoadingUpdate] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
 
@@ -402,22 +400,9 @@ export default function ProfilePage() {
     e.preventDefault();
     if (!customer || !token) return;
 
-    if (newPassword && newPassword !== confirmPassword) {
-      toast.error('Şifreler eşleşmiyor');
-      return;
-    }
-
-    if (newPassword && newPassword.length < 6) {
-      toast.error('Şifre en az 6 karakter olmalıdır');
-      return;
-    }
-
     setLoadingUpdate(true);
     try {
-      const updateData: { name: string; phone: string; email: string; password?: string } = { name, phone, email };
-      if (newPassword) {
-        updateData.password = newPassword;
-      }
+      const updateData: { name: string; phone: string; email: string } = { name, phone, email };
 
       const response = await axios.patch<{ emailVerificationRequired: boolean }>(
         `${API_URL}/customers/${customer.id}`,
@@ -433,9 +418,6 @@ export default function ProfilePage() {
         toast.success('Profil güncellendi');
         setCustomer({ ...customer, name, phone, email }, token);
       }
-      
-      setNewPassword('');
-      setConfirmPassword('');
     } catch (error) {
       console.error('Error updating profile:', error);
       if (axios.isAxiosError(error)) {
@@ -969,45 +951,6 @@ export default function ProfilePage() {
                 </form>
               </Section>
 
-              <Section title="Güvenlik" icon={Shield} defaultOpen={false}>
-                 <div className="space-y-5 pt-2">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                      <div className="space-y-2">
-                        <Label htmlFor="newPassword">Yeni Şifre</Label>
-                        <div className="relative group">
-                          <Lock className="absolute left-4 top-3.5 w-5 h-5 text-gray-400 group-focus-within:text-emerald-500 transition-colors" />
-                          <Input
-                            id="newPassword"
-                            type="password"
-                            value={newPassword}
-                            onChange={(e) => setNewPassword(e.target.value)}
-                            className="bg-gray-50 border-gray-100 h-12 pl-12 rounded-xl focus:bg-white focus:border-emerald-200 focus:ring-4 focus:ring-emerald-500/10 transition-all"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label htmlFor="confirmPassword">Tekrar</Label>
-                        <div className="relative group">
-                          <Key className="absolute left-4 top-3.5 w-5 h-5 text-gray-400 group-focus-within:text-emerald-500 transition-colors" />
-                          <Input
-                            id="confirmPassword"
-                            type="password"
-                            value={confirmPassword}
-                            onChange={(e) => setConfirmPassword(e.target.value)}
-                            className="bg-gray-50 border-gray-100 h-12 pl-12 rounded-xl focus:bg-white focus:border-emerald-200 focus:ring-4 focus:ring-emerald-500/10 transition-all"
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    <Button onClick={handleUpdateProfile} variant="outline" className="w-full h-12 rounded-xl border-emerald-200 text-emerald-700 hover:bg-emerald-50 font-bold transition-all" disabled={!newPassword || loadingUpdate}>
-                      {loadingUpdate ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : <Lock className="w-5 h-5 mr-2" />}
-                      Şifreyi Değiştir
-                    </Button>
-                  </div>
-              </Section>
-              
               <Section title="Hesap İşlemleri" icon={Settings} defaultOpen={false}>
                 <div className="grid grid-cols-2 gap-4 pt-2">
                   <Button 

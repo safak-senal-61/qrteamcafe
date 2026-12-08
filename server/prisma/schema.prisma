@@ -271,6 +271,7 @@ model Customer {
   resetCode               String?              @map("reset_code")
   resetCodeExpires        DateTime?            @map("reset_code_expires")
   tempEmail               String?              @map("temp_email")
+  avatarUrl               String?              @map("avatar_url")
   loyaltyPoints           Int                  @default(0) @map("loyalty_points")
   referralCode            String?              @unique @map("referral_code")
   referredById            String?              @map("referred_by_id")
