@@ -570,9 +570,11 @@ export default function MenuPage() {
       );
       setProducts(updatedProducts);
 
+      const token = localStorage.getItem('token');
+      if (!token) return;
       await fetch(`${API_URL}/products/${product.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({ isChefRecommended: !product.isChefRecommended })
       });
       toast.success(product.isChefRecommended ? 'Önerilenlerden çıkarıldı' : 'Önerilenlere eklendi');
@@ -632,7 +634,11 @@ export default function MenuPage() {
         },
         body: formData,
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.url) {
+        toast.error(data.message || 'Resim yüklenemedi');
+        return;
+      }
       setProductForm(prev => ({ ...prev, imageUrl: data.url }));
     } catch (_error) {
       console.error(_error);

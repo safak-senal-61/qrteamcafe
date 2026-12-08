@@ -1,72 +1,29 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { toast } from 'sonner';
-import { 
-  Loader2, 
-  UtensilsCrossed, 
-  UserCircle2, 
-  ArrowRight, 
-  ChevronLeft,
-  MailCheck,
-} from 'lucide-react';
+import { Loader2, UtensilsCrossed, UserCircle2, ChevronLeft, MailCheck } from 'lucide-react';
 import { useCustomerStore } from '@/store/customer-store';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import {
-  InputOTP,
-  InputOTPGroup,
-  InputOTPSlot,
-  InputOTPSeparator,
-} from "@/components/ui/input-otp";
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/components/ui/form';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { InputOTP, InputOTPGroup, InputOTPSlot, InputOTPSeparator } from '@/components/ui/input-otp';
+import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { motion, AnimatePresence } from 'framer-motion';
 
-const loginSchema = z.object({
+const emailSchema = z.object({
   email: z.string().email('Geçerli bir e-posta adresi giriniz'),
-  password: z.string().min(6, 'Şifre en az 6 karakter olmalıdır'),
 });
 
-const registerSchema = z.object({
-  name: z.string().min(2, 'Ad Soyad en az 2 karakter olmalıdır'),
-  email: z.string().email('Geçerli bir e-posta adresi giriniz'),
-  phone: z.string().min(10, 'Geçerli bir telefon numarası giriniz'),
-  password: z.string().min(6, 'Şifre en az 6 karakter olmalıdır'),
-});
-
-const verifySchema = z.object({
-  email: z.string().email('Geçerli bir e-posta adresi giriniz'),
+const codeSchema = z.object({
   code: z.string().length(6, 'Doğrulama kodu 6 haneli olmalıdır'),
 });
 
-const forgotPasswordSchema = z.object({
-  email: z.string().email('Geçerli bir e-posta adresi giriniz'),
-});
-
-const resetPasswordSchema = z.object({
-  email: z.string().email('Geçerli bir e-posta adresi giriniz'),
-  code: z.string().length(6, 'Kod 6 haneli olmalıdır'),
-  newPassword: z.string().min(6, 'Şifre en az 6 karakter olmalıdır'),
-});
-
-type AuthView = 'welcome' | 'login' | 'register' | 'verification' | 'forgot-password' | 'reset-password';
+type AuthView = 'welcome' | 'email' | 'code';
 
 interface CustomerAuthDialogProps {
   variant?: 'default' | 'premium' | 'bistro' | 'modern' | 'classic' | 'minimal';
@@ -94,11 +51,16 @@ interface ThemeStyle {
   [key: string]: string | undefined;
 }
 
+type ApiError = { response?: { data?: { message?: string } } };
+
+const RESEND_SECONDS = 30;
+
 export function CustomerAuthDialog({ variant = 'default' }: CustomerAuthDialogProps) {
   const { isAuthDialogOpen, setAuthDialogOpen, setCustomer, setGuest } = useCustomerStore();
   const [view, setView] = useState<AuthView>('welcome');
   const [loading, setLoading] = useState(false);
-  const [verificationEmail, setVerificationEmail] = useState('');
+  const [email, setEmail] = useState('');
+  const [cooldown, setCooldown] = useState(0);
 
   const theme: Record<string, ThemeStyle> = {
     default: {
@@ -224,124 +186,65 @@ export function CustomerAuthDialog({ variant = 'default' }: CustomerAuthDialogPr
   };
 
   const styles = theme[variant] || theme.default;
-  
-  // Safe fallbacks for optional properties
   const headerTitleColor = styles.headerTitleColor || styles.titleColor;
   const headerTextColor = styles.headerTextColor || styles.textColor;
+  const inputClass = cn('h-11', styles.inputBg, styles.inputBorder, styles.inputFocus);
 
-  const loginForm = useForm<z.infer<typeof loginSchema>>({
-    resolver: zodResolver(loginSchema),
-    defaultValues: {
-      email: '',
-      password: '',
-    },
+  const emailForm = useForm<z.infer<typeof emailSchema>>({
+    resolver: zodResolver(emailSchema),
+    defaultValues: { email: '' },
   });
 
-  const registerForm = useForm<z.infer<typeof registerSchema>>({
-    resolver: zodResolver(registerSchema),
-    defaultValues: {
-      name: '',
-      email: '',
-      phone: '',
-      password: '',
-    },
+  const codeForm = useForm<z.infer<typeof codeSchema>>({
+    resolver: zodResolver(codeSchema),
+    defaultValues: { code: '' },
   });
 
-  const verifyForm = useForm<z.infer<typeof verifySchema>>({
-    resolver: zodResolver(verifySchema),
-    defaultValues: {
-      email: '',
-      code: '',
-    },
-  });
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = setTimeout(() => setCooldown((v) => v - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
 
-  const forgotPasswordForm = useForm<z.infer<typeof forgotPasswordSchema>>({
-    resolver: zodResolver(forgotPasswordSchema),
-    defaultValues: {
-      email: '',
-    },
-  });
+  useEffect(() => {
+    if (!isAuthDialogOpen) {
+      setView('welcome');
+      codeForm.reset();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthDialogOpen]);
 
-  const resetPasswordForm = useForm<z.infer<typeof resetPasswordSchema>>({
-    resolver: zodResolver(resetPasswordSchema),
-    defaultValues: {
-      email: '',
-      code: '',
-      newPassword: '',
-    },
-  });
-
-  async function onLogin(values: z.infer<typeof loginSchema>) {
+  async function requestCode(address: string) {
     setLoading(true);
     try {
-      const res = await api.post('/auth/customer/login', values);
+      await api.post('/auth/customer/send-code', { email: address });
+      setEmail(address);
+      setCooldown(RESEND_SECONDS);
+      codeForm.reset();
+      setView('code');
+      toast.success('Giriş kodu e-posta adresinize gönderildi');
+    } catch (error: unknown) {
+      const err = error as ApiError;
+      toast.error(err.response?.data?.message || 'Kod gönderilemedi');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function onEmail(values: z.infer<typeof emailSchema>) {
+    await requestCode(values.email.trim());
+  }
+
+  async function onVerify(values: z.infer<typeof codeSchema>) {
+    setLoading(true);
+    try {
+      const res = await api.post('/auth/customer/verify-code', { email, code: values.code });
       setCustomer(res.data.customer, res.data.token);
       setAuthDialogOpen(false);
       toast.success('Giriş başarılı');
     } catch (error: unknown) {
-      const err = error as { response?: { data?: { message?: string } } };
-      toast.error(err.response?.data?.message || 'Giriş yapılamadı');
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function onRegister(values: z.infer<typeof registerSchema>) {
-    setLoading(true);
-    try {
-      await api.post('/auth/customer/register', values);
-      setVerificationEmail(values.email);
-      setView('verification');
-      verifyForm.setValue('email', values.email);
-      toast.success('Kayıt başarılı, lütfen e-posta adresinizi doğrulayın');
-    } catch (error: unknown) {
-      const err = error as { response?: { data?: { message?: string } } };
-      toast.error(err.response?.data?.message || 'Kayıt yapılamadı');
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function onVerify(values: z.infer<typeof verifySchema>) {
-    setLoading(true);
-    try {
-      const res = await api.post('/auth/customer/verify', values);
-      setCustomer(res.data.customer, res.data.token);
-      setAuthDialogOpen(false);
-      toast.success('Doğrulama başarılı');
-    } catch (error: unknown) {
-      const err = error as { response?: { data?: { message?: string } } };
+      const err = error as ApiError;
       toast.error(err.response?.data?.message || 'Doğrulama başarısız');
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function onForgotPassword(values: z.infer<typeof forgotPasswordSchema>) {
-    setLoading(true);
-    try {
-      await api.post('/auth/customer/forgot-password', values);
-      setVerificationEmail(values.email);
-      setView('reset-password');
-      resetPasswordForm.setValue('email', values.email);
-      toast.success('Şifre sıfırlama kodu gönderildi');
-    } catch (error: unknown) {
-      const err = error as { response?: { data?: { message?: string } } };
-      toast.error(err.response?.data?.message || 'İşlem başarısız');
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function onResetPassword(values: z.infer<typeof resetPasswordSchema>) {
-    setLoading(true);
-    try {
-      await api.post('/auth/customer/reset-password', values);
-      setView('login');
-      toast.success('Şifreniz başarıyla değiştirildi, giriş yapabilirsiniz');
-    } catch (error: unknown) {
-      const err = error as { response?: { data?: { message?: string } } };
-      toast.error(err.response?.data?.message || 'Şifre sıfırlama başarısız');
     } finally {
       setLoading(false);
     }
@@ -352,509 +255,172 @@ export function CustomerAuthDialog({ variant = 'default' }: CustomerAuthDialogPr
     setAuthDialogOpen(false);
   };
 
+  const slotClass = cn('h-10 w-10', styles.inputBorder);
+
   return (
     <Dialog open={isAuthDialogOpen} onOpenChange={setAuthDialogOpen}>
-      <DialogContent aria-describedby={undefined} className={cn(
-        "sm:max-w-[480px] p-0 overflow-hidden border-0 shadow-2xl gap-0 duration-200", // Faster dialog animation
-        styles.contentBg
-      )}>
+      <DialogContent
+        aria-describedby={undefined}
+        className={cn(
+          'w-[calc(100%-2rem)] max-w-[380px] p-0 overflow-hidden border-0 shadow-2xl gap-0 duration-200',
+          styles.contentBg,
+        )}
+      >
         <DialogTitle className="sr-only">Müşteri Girişi</DialogTitle>
         <div className="relative">
-          {/* Header Pattern/Gradient - Simplified for performance */}
-          <div className={cn("absolute top-0 inset-x-0 h-32 opacity-50 pointer-events-none", styles.gradient)} />
-          
-          <div className="relative px-6 pt-8 pb-6">
-            <AnimatePresence mode="wait" initial={false}>
-              {view === 'welcome' && (
-                <motion.div
-                  key="welcome"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.15 }} // Faster transition
-                  className="space-y-8"
-                >
-                  <div className="text-center space-y-2">
-                    <div className={cn("mx-auto w-16 h-16 rounded-2xl flex items-center justify-center mb-6 shadow-lg", styles.iconBox)}>
-                      <UtensilsCrossed className={cn("w-8 h-8", styles.iconColor)} />
-                    </div>
-                    <h2 className={cn("font-bold tracking-tight", headerTitleColor)}>Hoş Geldiniz</h2>
-                    <p className={cn("text-lg", headerTextColor)}>
-                      Sipariş vermek için giriş yapın veya misafir olarak devam edin.
-                    </p>
+          <div className={cn('absolute top-0 inset-x-0 h-24 opacity-50 pointer-events-none', styles.gradient)} />
+
+          <div className="relative px-5 pt-6 pb-5">
+            {view === 'welcome' && (
+              <div className="space-y-5">
+                <div className="text-center space-y-1.5">
+                  <div className={cn('mx-auto w-12 h-12 rounded-xl flex items-center justify-center mb-3 border', styles.iconBox)}>
+                    <UtensilsCrossed className={cn('w-6 h-6', styles.iconColor)} />
                   </div>
+                  <h2 className={cn('font-bold tracking-tight !text-2xl', headerTitleColor)}>Hoş Geldiniz</h2>
+                  <p className={cn('text-sm', headerTextColor)}>
+                    Sipariş vermek için e-posta ile giriş yapın veya misafir olarak devam edin.
+                  </p>
+                </div>
 
-                  <div className="space-y-3 pt-2">
-                    <Button 
-                      onClick={() => setView('login')}
-                      className={cn("w-full h-14 text-base font-semibold shadow-lg shadow-primary/10 active:scale-[0.98]", styles.primaryBtn)}
-                    >
-                      <UserCircle2 className="mr-2 h-5 w-5" />
-                      Giriş Yap / Kayıt Ol
-                    </Button>
-                    
-                    <div className="relative py-3">
-                      <div className="absolute inset-0 flex items-center">
-                        <span className={cn("w-full border-t", styles.divider)} />
-                      </div>
-                      <div className="relative flex justify-center text-xs uppercase">
-                        <span className={cn("px-2 rounded-full font-medium", styles.contentBg, styles.textColor)}>veya</span>
-                      </div>
-                    </div>
-
-                    <Button 
-                      variant="outline" 
-                      onClick={handleGuestContinue}
-                      className={cn("w-full h-14 text-base font-medium border-2 hover:bg-secondary/50 active:scale-[0.98]", styles.secondaryBtn)}
-                    >
-                      Misafir Olarak Devam Et
-                      <ArrowRight className="ml-2 h-5 w-5 opacity-50" />
-                    </Button>
-                  </div>
-                </motion.div>
-              )}
-
-              {view === 'login' && (
-                <motion.div
-                  key="login"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.15 }}
-                  className="space-y-6"
-                >
-                  <div className="text-center mb-6">
-                    <h3 className={cn("text-2xl font-semibold mb-2", styles.titleColor)}>Giriş Yap</h3>
-                    <p className={styles.textColor}>Hesabınıza erişmek için bilgilerinizi girin</p>
-                  </div>
-
-                  <Form {...loginForm}>
-                    <form onSubmit={loginForm.handleSubmit(onLogin)} className="space-y-4">
-                      <FormField
-                        control={loginForm.control}
-                        name="email"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel className={styles.labelColor}>E-posta</FormLabel>
-                            <FormControl>
-                              <Input 
-                                placeholder="ornek@email.com" 
-                                {...field} 
-                                className={cn(
-                                  "h-12", 
-                                  styles.inputBg, 
-                                  styles.inputBorder, 
-                                  styles.inputFocus
-                                )} 
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      <FormField
-                        control={loginForm.control}
-                        name="password"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel className={styles.labelColor}>Şifre</FormLabel>
-                            <FormControl>
-                              <Input 
-                                type="password" 
-                                placeholder="******" 
-                                {...field} 
-                                className={cn(
-                                  "h-12", 
-                                  styles.inputBg, 
-                                  styles.inputBorder, 
-                                  styles.inputFocus
-                                )} 
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      
-                      <div className="flex justify-end">
-                        <Button 
-                          type="button" 
-                          variant="link" 
-                          className={cn("px-0 h-auto text-sm font-medium hover:no-underline opacity-80 hover:opacity-100", styles.link)}
-                          onClick={() => setView('forgot-password')}
-                        >
-                          Şifremi Unuttum?
-                        </Button>
-                      </div>
-
-                      <Button type="submit" className={cn("w-full h-12 text-base font-semibold", styles.primaryBtn)} disabled={loading}>
-                        {loading ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : 'Giriş Yap'}
-                      </Button>
-                    </form>
-                  </Form>
-                  
-                  <div className="relative py-2">
-                    <div className="absolute inset-0 flex items-center">
-                      <span className={cn("w-full border-t", styles.divider)} />
-                    </div>
-                    <div className="relative flex justify-center text-xs uppercase">
-                      <span className={cn("px-2 rounded font-medium", styles.contentBg, styles.textColor)}>Hesabınız yok mu?</span>
-                    </div>
-                  </div>
-
-                  <Button 
-                    variant="outline" 
-                    className={cn("w-full h-12 border-2 font-medium", styles.secondaryBtn)}
-                    onClick={() => setView('register')}
+                <div className="space-y-2.5">
+                  <Button
+                    onClick={() => setView('email')}
+                    className={cn('w-full h-11 text-sm font-semibold active:scale-[0.98]', styles.primaryBtn)}
                   >
-                    Yeni Hesap Oluştur
+                    <UserCircle2 className="mr-2 h-4 w-4" />
+                    E-posta ile Giriş
                   </Button>
-                </motion.div>
-              )}
-
-              {view === 'register' && (
-                <motion.div
-                  key="register"
-                  initial={{ opacity: 0, x: 20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -20 }}
-                  transition={{ duration: 0.3 }}
-                  className="space-y-6"
-                >
-                  <div className="text-center mb-6">
-                    <h3 className={cn("text-2xl font-semibold mb-2", styles.titleColor)}>Kayıt Ol</h3>
-                    <p className={styles.textColor}>Hızlıca sipariş vermek için hesap oluşturun</p>
-                  </div>
-
-                  <Form {...registerForm}>
-                    <form onSubmit={registerForm.handleSubmit(onRegister)} className="space-y-4">
-                      <FormField
-                        control={registerForm.control}
-                        name="name"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel className={styles.labelColor}>Ad Soyad</FormLabel>
-                            <FormControl>
-                              <Input 
-                                placeholder="Adınız Soyadınız" 
-                                {...field} 
-                                className={cn(
-                                  "h-12", 
-                                  styles.inputBg, 
-                                  styles.inputBorder, 
-                                  styles.inputFocus
-                                )} 
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      <FormField
-                        control={registerForm.control}
-                        name="email"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel className={styles.labelColor}>E-posta</FormLabel>
-                            <FormControl>
-                              <Input 
-                                placeholder="ornek@email.com" 
-                                {...field} 
-                                className={cn(
-                                  "h-12", 
-                                  styles.inputBg, 
-                                  styles.inputBorder, 
-                                  styles.inputFocus
-                                )} 
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      <FormField
-                        control={registerForm.control}
-                        name="phone"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel className={styles.labelColor}>Telefon</FormLabel>
-                            <FormControl>
-                              <Input 
-                                placeholder="0555 555 55 55" 
-                                {...field} 
-                                className={cn(
-                                  "h-12", 
-                                  styles.inputBg, 
-                                  styles.inputBorder, 
-                                  styles.inputFocus
-                                )} 
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      <FormField
-                        control={registerForm.control}
-                        name="password"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel className={styles.labelColor}>Şifre</FormLabel>
-                            <FormControl>
-                              <Input 
-                                type="password" 
-                                placeholder="******" 
-                                {...field} 
-                                className={cn(
-                                  "h-12", 
-                                  styles.inputBg, 
-                                  styles.inputBorder, 
-                                  styles.inputFocus
-                                )} 
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      
-                      <Button type="submit" className={cn("w-full h-12 text-base font-semibold mt-2", styles.primaryBtn)} disabled={loading}>
-                        {loading ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : 'Kayıt Ol'}
-                      </Button>
-                    </form>
-                  </Form>
-                  
-                  <div className="relative py-2">
-                    <div className="absolute inset-0 flex items-center">
-                      <span className={cn("w-full border-t", styles.divider)} />
-                    </div>
-                    <div className="relative flex justify-center text-xs uppercase">
-                      <span className={cn("px-2 rounded font-medium", styles.contentBg, styles.textColor)}>Hesabınız var mı?</span>
-                    </div>
-                  </div>
-
-                  <Button 
-                    variant="outline" 
-                    className={cn("w-full h-12 border-2 font-medium", styles.secondaryBtn)}
-                    onClick={() => setView('login')}
+                  <Button
+                    variant="outline"
+                    onClick={handleGuestContinue}
+                    className={cn('w-full h-11 text-sm font-medium', styles.secondaryBtn)}
                   >
-                    Giriş Yap
+                    Misafir Olarak Devam Et
                   </Button>
-                </motion.div>
-              )}
+                </div>
+              </div>
+            )}
 
-              {view === 'verification' && (
-                <motion.div
-                  key="verification"
-                  initial={{ opacity: 0, x: 20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -20 }}
-                  transition={{ duration: 0.3 }}
-                  className="space-y-6"
-                >
-                  <div className="text-center mb-6">
-                    <div className={cn("mx-auto w-16 h-16 rounded-full flex items-center justify-center mb-4", styles.successIconBg)}>
-                      <MailCheck className={cn("w-8 h-8", styles.successIconColor)} />
-                    </div>
-                    <h3 className={cn("text-2xl font-semibold mb-2", styles.titleColor)}>E-posta Doğrulama</h3>
-                    <p className={styles.textColor}>
-                      <span className="font-medium text-foreground">{verificationEmail}</span> adresine gönderilen 6 haneli kodu giriniz.
-                    </p>
-                  </div>
+            {view === 'email' && (
+              <div className="space-y-4">
+                <div className="text-center space-y-1">
+                  <h3 className={cn('text-xl font-semibold', styles.titleColor)}>Giriş / Kayıt</h3>
+                  <p className={cn('text-sm', styles.textColor)}>
+                    E-posta adresinize 6 haneli bir kod göndereceğiz. Hesabınız yoksa otomatik oluşturulur.
+                  </p>
+                </div>
 
-                  <Form {...verifyForm}>
-                    <form onSubmit={verifyForm.handleSubmit(onVerify)} className="space-y-6">
-                      <FormField
-                        control={verifyForm.control}
-                        name="code"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormControl>
-                              <div className="flex justify-center">
-                                <InputOTP
-                                  maxLength={6}
-                                  value={field.value}
-                                  onChange={field.onChange}
-                                  containerClassName={cn("justify-center", styles.inputFocus)}
-                                >
-                                  <InputOTPGroup className={styles.inputBg}>
-                                    <InputOTPSlot index={0} className={styles.inputBorder} />
-                                    <InputOTPSlot index={1} className={styles.inputBorder} />
-                                    <InputOTPSlot index={2} className={styles.inputBorder} />
-                                  </InputOTPGroup>
-                                  <InputOTPSeparator />
-                                  <InputOTPGroup className={styles.inputBg}>
-                                    <InputOTPSlot index={3} className={styles.inputBorder} />
-                                    <InputOTPSlot index={4} className={styles.inputBorder} />
-                                    <InputOTPSlot index={5} className={styles.inputBorder} />
-                                  </InputOTPGroup>
-                                </InputOTP>
-                              </div>
-                            </FormControl>
-                            <FormMessage className="text-center" />
-                          </FormItem>
-                        )}
-                      />
-                      
-                      <Button type="submit" className={cn("w-full h-12 text-base font-semibold", styles.primaryBtn)} disabled={loading}>
-                        {loading ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : 'Doğrula'}
-                      </Button>
-                    </form>
-                  </Form>
-                </motion.div>
-              )}
-
-              {view === 'forgot-password' && (
-                <motion.div
-                  key="forgot-password"
-                  initial={{ opacity: 0, x: 20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -20 }}
-                  transition={{ duration: 0.3 }}
-                  className="space-y-6"
-                >
-                  <div className="text-center mb-6">
-                    <h3 className={cn("text-2xl font-semibold mb-2", styles.titleColor)}>Şifre Sıfırlama</h3>
-                    <p className={styles.textColor}>E-posta adresinize bir kod göndereceğiz</p>
-                  </div>
-
-                  <Form {...forgotPasswordForm}>
-                    <form onSubmit={forgotPasswordForm.handleSubmit(onForgotPassword)} className="space-y-4">
-                      <FormField
-                        control={forgotPasswordForm.control}
-                        name="email"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel className={styles.labelColor}>E-posta</FormLabel>
-                            <FormControl>
-                              <Input 
-                                placeholder="ornek@email.com" 
-                                {...field} 
-                                className={cn(
-                                  "h-12", 
-                                  styles.inputBg, 
-                                  styles.inputBorder, 
-                                  styles.inputFocus
-                                )} 
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      
-                      <Button type="submit" className={cn("w-full h-12 text-base font-semibold", styles.primaryBtn)} disabled={loading}>
-                        {loading ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : 'Kod Gönder'}
-                      </Button>
-                    </form>
-                  </Form>
-
-                  <div className="text-center">
-                    <Button 
-                      variant="link" 
-                      onClick={() => setView('login')}
-                      className={cn("text-sm", styles.link)}
-                    >
-                      Giriş sayfasına dön
+                <Form {...emailForm}>
+                  <form onSubmit={emailForm.handleSubmit(onEmail)} className="space-y-3">
+                    <FormField
+                      control={emailForm.control}
+                      name="email"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormControl>
+                            <Input
+                              type="email"
+                              inputMode="email"
+                              autoComplete="email"
+                              autoFocus
+                              placeholder="ornek@email.com"
+                              {...field}
+                              className={inputClass}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <Button type="submit" className={cn('w-full h-11 text-sm font-semibold', styles.primaryBtn)} disabled={loading}>
+                      {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Kod Gönder'}
                     </Button>
-                  </div>
-                </motion.div>
-              )}
+                  </form>
+                </Form>
+              </div>
+            )}
 
-              {view === 'reset-password' && (
-                <motion.div
-                  key="reset-password"
-                  initial={{ opacity: 0, x: 20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -20 }}
-                  transition={{ duration: 0.3 }}
-                  className="space-y-6"
-                >
-                  <div className="text-center mb-6">
-                    <h3 className={cn("text-2xl font-semibold mb-2", styles.titleColor)}>Yeni Şifre Belirle</h3>
-                    <p className={styles.textColor}>
-                      Lütfen kodunuzu ve yeni şifrenizi giriniz
-                    </p>
+            {view === 'code' && (
+              <div className="space-y-4">
+                <div className="text-center space-y-1">
+                  <div className={cn('mx-auto w-12 h-12 rounded-full flex items-center justify-center mb-2', styles.successIconBg)}>
+                    <MailCheck className={cn('w-6 h-6', styles.successIconColor)} />
                   </div>
+                  <h3 className={cn('text-xl font-semibold', styles.titleColor)}>Kodu Girin</h3>
+                  <p className={cn('text-sm break-all', styles.textColor)}>
+                    <span className="font-medium">{email}</span> adresine gönderilen 6 haneli kodu giriniz.
+                  </p>
+                </div>
 
-                  <Form {...resetPasswordForm}>
-                    <form onSubmit={resetPasswordForm.handleSubmit(onResetPassword)} className="space-y-4">
-                      <FormField
-                        control={resetPasswordForm.control}
-                        name="code"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel className={styles.labelColor}>Doğrulama Kodu</FormLabel>
-                            <FormControl>
-                              <div className="flex justify-center">
-                                <InputOTP
-                                  maxLength={6}
-                                  value={field.value}
-                                  onChange={field.onChange}
-                                  containerClassName={cn("justify-start", styles.inputFocus)}
-                                >
-                                  <InputOTPGroup className={styles.inputBg}>
-                                    <InputOTPSlot index={0} className={styles.inputBorder} />
-                                    <InputOTPSlot index={1} className={styles.inputBorder} />
-                                    <InputOTPSlot index={2} className={styles.inputBorder} />
-                                  </InputOTPGroup>
-                                  <InputOTPSeparator />
-                                  <InputOTPGroup className={styles.inputBg}>
-                                    <InputOTPSlot index={3} className={styles.inputBorder} />
-                                    <InputOTPSlot index={4} className={styles.inputBorder} />
-                                    <InputOTPSlot index={5} className={styles.inputBorder} />
-                                  </InputOTPGroup>
-                                </InputOTP>
-                              </div>
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      <FormField
-                        control={resetPasswordForm.control}
-                        name="newPassword"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel className={styles.labelColor}>Yeni Şifre</FormLabel>
-                            <FormControl>
-                              <Input 
-                                type="password" 
-                                placeholder="******" 
-                                {...field} 
-                                className={cn(
-                                  "h-12", 
-                                  styles.inputBg, 
-                                  styles.inputBorder, 
-                                  styles.inputFocus
-                                )} 
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      
-                      <Button type="submit" className={cn("w-full h-12 text-base font-semibold", styles.primaryBtn)} disabled={loading}>
-                        {loading ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : 'Şifreyi Güncelle'}
-                      </Button>
-                    </form>
-                  </Form>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                <Form {...codeForm}>
+                  <form onSubmit={codeForm.handleSubmit(onVerify)} className="space-y-3">
+                    <FormField
+                      control={codeForm.control}
+                      name="code"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormControl>
+                            <div className="flex justify-center">
+                              <InputOTP
+                                maxLength={6}
+                                value={field.value}
+                                onChange={(v) => {
+                                  field.onChange(v);
+                                  if (v.length === 6) codeForm.handleSubmit(onVerify)();
+                                }}
+                                autoFocus
+                                containerClassName={cn('justify-center', styles.inputFocus)}
+                              >
+                                <InputOTPGroup className={styles.inputBg}>
+                                  <InputOTPSlot index={0} className={slotClass} />
+                                  <InputOTPSlot index={1} className={slotClass} />
+                                  <InputOTPSlot index={2} className={slotClass} />
+                                </InputOTPGroup>
+                                <InputOTPSeparator />
+                                <InputOTPGroup className={styles.inputBg}>
+                                  <InputOTPSlot index={3} className={slotClass} />
+                                  <InputOTPSlot index={4} className={slotClass} />
+                                  <InputOTPSlot index={5} className={slotClass} />
+                                </InputOTPGroup>
+                              </InputOTP>
+                            </div>
+                          </FormControl>
+                          <FormMessage className="text-center" />
+                        </FormItem>
+                      )}
+                    />
+                    <Button type="submit" className={cn('w-full h-11 text-sm font-semibold', styles.primaryBtn)} disabled={loading}>
+                      {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Giriş Yap'}
+                    </Button>
+                  </form>
+                </Form>
+
+                <div className="text-center">
+                  <Button
+                    type="button"
+                    variant="link"
+                    disabled={cooldown > 0 || loading}
+                    onClick={() => requestCode(email)}
+                    className={cn('h-auto p-0 text-sm', styles.link)}
+                  >
+                    {cooldown > 0 ? `Kodu tekrar gönder (${cooldown})` : 'Kodu tekrar gönder'}
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Footer Back Button (only show if not on welcome) */}
           {view !== 'welcome' && (
-            <div className={cn("p-4 border-t bg-muted/5", styles.divider)}>
-              <Button 
-                variant="ghost" 
-                onClick={() => setView('welcome')}
-                className={cn("w-full text-muted-foreground hover:text-foreground", styles.textColor)}
+            <div className={cn('px-4 py-2 border-t bg-muted/5', styles.divider)}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setView(view === 'code' ? 'email' : 'welcome')}
+                className={cn('w-full text-muted-foreground hover:text-foreground', styles.textColor)}
               >
-                <ChevronLeft className="mr-2 h-4 w-4" />
-                Ana Menüye Dön
+                <ChevronLeft className="mr-1 h-4 w-4" />
+                Geri
               </Button>
             </div>
           )}

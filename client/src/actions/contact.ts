@@ -1,6 +1,5 @@
 'use server';
 
-import { resend, FROM_EMAIL } from '@/lib/resend';
 import { z } from 'zod';
 
 const contactSchema = z.object({
@@ -40,37 +39,27 @@ export async function sendContactEmail(prevState: ContactState, formData: FormDa
   const { name, email, subject, message } = validatedFields.data;
 
   try {
-    // Send email to admin
-    await resend.emails.send({
-      from: `Qrders Contact <${FROM_EMAIL}>`,
-      to: ['info@qrders.com.tr'],
-      replyTo: email,
-      subject: `[İletişim Formu] ${subject}`,
-      text: `
-        İsim: ${name}
-        E-posta: ${email}
-        Konu: ${subject}
-        
-        Mesaj:
-        ${message}
-      `,
-      html: `
-        <h3>Yeni İletişim Formu Mesajı</h3>
-        <p><strong>İsim:</strong> ${name}</p>
-        <p><strong>E-posta:</strong> ${email}</p>
-        <p><strong>Konu:</strong> ${subject}</p>
-        <hr />
-        <p><strong>Mesaj:</strong></p>
-        <p>${message.replace(/\n/g, '<br>')}</p>
-      `,
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'https://api.qrders.com.tr';
+    const res = await fetch(`${apiUrl.replace(/\/$/, '')}/contact`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, email, subject, message }),
     });
+
+    if (!res.ok) {
+      const data = (await res.json().catch(() => null)) as { message?: string } | null;
+      return {
+        success: false,
+        message: data?.message || 'Bir hata oluştu. Lütfen daha sonra tekrar deneyiniz.',
+      };
+    }
 
     return {
       success: true,
       message: 'Mesajınız başarıyla gönderildi!',
     };
   } catch (error) {
-    console.error('Email sending error:', error);
+    console.error('Contact form error:', error);
     return {
       success: false,
       message: 'Bir hata oluştu. Lütfen daha sonra tekrar deneyiniz.',
