@@ -43,7 +43,7 @@ async function loadCafe(c: any, cafeId: string) {
 }
 
 /** Yeni ödeme denemesi. Aynı idempotency anahtarı ikinci kez gelirse mevcut kayıt döner. */
-payments.post('/payments/attempts', requireCafeAdmin, async (c) => {
+payments.post('/payments/attempts', requireAuth, requireCafeAdmin, async (c) => {
   const auth = c.get('auth')!;
   const cafeId = auth.cafeId;
   if (!cafeId) throw new HttpError(400, 'cafeId gerekli');
@@ -68,7 +68,7 @@ payments.post('/payments/attempts', requireCafeAdmin, async (c) => {
   return c.json(result, result.reused ? 200 : 201);
 });
 
-payments.get('/payments/attempts', requireCafeAdmin, async (c) => {
+payments.get('/payments/attempts', requireAuth, requireCafeAdmin, async (c) => {
   const auth = c.get('auth')!;
   await ensurePaymentSchema(c.env);
   const store = new PgPaymentStore(c.env);
@@ -77,7 +77,7 @@ payments.get('/payments/attempts', requireCafeAdmin, async (c) => {
   return c.json({ attempts });
 });
 
-payments.get('/payments/attempts/:id', requireCafeAdmin, async (c) => {
+payments.get('/payments/attempts/:id', requireAuth, requireCafeAdmin, async (c) => {
   const auth = c.get('auth')!;
   await ensurePaymentSchema(c.env);
   const store = new PgPaymentStore(c.env);
@@ -87,7 +87,7 @@ payments.get('/payments/attempts/:id', requireCafeAdmin, async (c) => {
 });
 
 /** Sağlayıcıdan/ajandan güncel durumu ister (zaman aşımından sonra "tekrar gönder" yerine). */
-payments.post('/payments/attempts/:id/status', requireCafeAdmin, async (c) => {
+payments.post('/payments/attempts/:id/status', requireAuth, requireCafeAdmin, async (c) => {
   const auth = c.get('auth')!;
   await ensurePaymentSchema(c.env);
   const store = new PgPaymentStore(c.env);
@@ -102,7 +102,7 @@ payments.post('/payments/attempts/:id/status', requireCafeAdmin, async (c) => {
 });
 
 /** Manuel onay: kasadaki kişinin kararı. */
-payments.post('/payments/attempts/:id/confirm', requireCafeAdmin, async (c) => {
+payments.post('/payments/attempts/:id/confirm', requireAuth, requireCafeAdmin, async (c) => {
   const auth = c.get('auth')!;
   await ensurePaymentSchema(c.env);
   const store = new PgPaymentStore(c.env);
@@ -118,7 +118,7 @@ payments.post('/payments/attempts/:id/confirm', requireCafeAdmin, async (c) => {
   return c.json({ attempt: updated });
 });
 
-payments.post('/payments/attempts/:id/cancel', requireCafeAdmin, async (c) => {
+payments.post('/payments/attempts/:id/cancel', requireAuth, requireCafeAdmin, async (c) => {
   const auth = c.get('auth')!;
   await ensurePaymentSchema(c.env);
   const store = new PgPaymentStore(c.env);
@@ -132,7 +132,7 @@ payments.post('/payments/attempts/:id/cancel', requireCafeAdmin, async (c) => {
   return c.json({ attempt: updated });
 });
 
-payments.post('/payments/attempts/:id/refund', requireCafeAdmin, async (c) => {
+payments.post('/payments/attempts/:id/refund', requireAuth, requireCafeAdmin, async (c) => {
   const auth = c.get('auth')!;
   await ensurePaymentSchema(c.env);
   const store = new PgPaymentStore(c.env);
@@ -165,14 +165,14 @@ payments.post('/payments/attempts/:id/refund', requireCafeAdmin, async (c) => {
 });
 
 /** Terminal kayıt defteri (kafe bazında birden fazla cihaz). */
-payments.get('/pos/terminals', requireCafeAdmin, async (c) => {
+payments.get('/pos/terminals', requireAuth, requireCafeAdmin, async (c) => {
   const auth = c.get('auth')!;
   await ensurePaymentSchema(c.env);
   const store = new PgPaymentStore(c.env);
   return c.json({ terminals: await store.listTerminals(auth.cafeId!) });
 });
 
-payments.post('/pos/terminals', requireCafeAdmin, async (c) => {
+payments.post('/pos/terminals', requireAuth, requireCafeAdmin, async (c) => {
   const auth = c.get('auth')!;
   await ensurePaymentSchema(c.env);
   const store = new PgPaymentStore(c.env);
@@ -195,7 +195,7 @@ payments.post('/pos/terminals', requireCafeAdmin, async (c) => {
   return c.json({ terminal }, 201);
 });
 
-payments.delete('/pos/terminals/:id', requireCafeAdmin, async (c) => {
+payments.delete('/pos/terminals/:id', requireAuth, requireCafeAdmin, async (c) => {
   const auth = c.get('auth')!;
   await ensurePaymentSchema(c.env);
   const store = new PgPaymentStore(c.env);
@@ -208,7 +208,7 @@ payments.delete('/pos/terminals/:id', requireCafeAdmin, async (c) => {
  * Köprü ajanı için uzun ömürlü token. Token yalnızca kendi işletmesinin
  * ajan odasına bağlanabilir.
  */
-payments.post('/payments/agent-token', requireCafeAdmin, async (c) => {
+payments.post('/payments/agent-token', requireAuth, requireCafeAdmin, async (c) => {
   const auth = c.get('auth')!;
   const cafeId = auth.cafeId;
   if (!cafeId) throw new HttpError(400, 'cafeId gerekli');
