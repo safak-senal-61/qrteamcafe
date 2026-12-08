@@ -46,7 +46,7 @@ interface CreateReviewDialogProps {
 }
 
 export function CreateReviewDialog({ open, onOpenChange, orderId, items, existingReviews, onSuccess }: CreateReviewDialogProps) {
-  const { customer, token } = useCustomerStore();
+  const { customer, token, setAuthDialogOpen } = useCustomerStore();
   const [reviews, setReviews] = useState<Record<string, { rating: number; comment: string; submitted: boolean }>>({});
   const [loading, setLoading] = useState<Record<string, boolean>>({});
 
@@ -115,7 +115,19 @@ export function CreateReviewDialog({ open, onOpenChange, orderId, items, existin
       onSuccess?.();
     } catch (error: unknown) {
       console.error(error);
-      const apiError = error as { response?: { data?: { message?: string | string[] } } };
+      const apiError = error as {
+        response?: { status?: number; data?: { message?: string | string[] } };
+      };
+      const status = apiError.response?.status;
+
+      // Oturum yoksa/süresi dolduysa değerlendirme yerine giriş formunu aç.
+      if (status === 401 || status === 403) {
+        toast.error('Değerlendirme yapmak için giriş yapın');
+        onOpenChange(false);
+        setAuthDialogOpen(true);
+        return;
+      }
+
       const message = apiError.response?.data?.message || 'Değerlendirme gönderilirken bir hata oluştu';
       toast.error(Array.isArray(message) ? message[0] : message);
     } finally {
