@@ -7,7 +7,8 @@
     "build": "esbuild src/index.ts --bundle --format=esm --platform=neutral --target=es2022 --outfile=dist/worker.js --external:node:* --alias:crypto=./src/shim-crypto.ts",
     "typecheck": "tsc --noEmit",
     "dev": "npm run build && wrangler dev",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "test": "esbuild test/email.test.ts --bundle --format=esm --platform=node --outfile=dist/email.test.mjs --external:node:* && node --test dist/email.test.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2",

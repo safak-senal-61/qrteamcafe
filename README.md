@@ -262,6 +262,12 @@ npx expo start
 | `JWT_SECRET` | Erişim token'larının imzalanması |
 | `REALTIME_SECRET` | `/publish` çağrılarının Durable Object tarafından doğrulanması |
 | `CORS_ORIGINS` | İzinli kaynaklar (virgülle ayrılmış; boşsa tüm kaynaklar) |
+| `CLOUDFLARE_API_TOKEN` | Cafe Maili: Email Routing yönetimi için kısıtlı API token |
+| `CLOUDFLARE_ZONE_ID` | Cafe Maili: `qrders.com.tr` zone kimliği |
+| `CLOUDFLARE_ACCOUNT_ID` | Cafe Maili: hesap kimliği (hedef adresler için) |
+| `EMAIL_DOMAIN` | Cafe Maili: yönlendirme alan adı, varsayılan `qrders.com.tr` |
+
+Cafe Maili kurulumu için ayrıntılı rehber: [docs/email-routing.md](docs/email-routing.md).
 
 ### Arayüz (`qrders-web`)
 
@@ -388,6 +394,21 @@ Tüm uçlar `https://api.qrders.com.tr` altındadır. Korumalı uçlar `Authoriz
 | GET | `/waiter-calls?cafeId=` | Çağrı listesi |
 | PATCH | `/waiter-calls/:id/complete` | Çağrıyı kapat |
 | GET | `/cafes/:id/dashboard-stats` | Panel istatistikleri |
+
+### Cafe Maili (e-posta yönlendirme)
+
+| Metot | Yol | Açıklama |
+|---|---|---|
+| GET | `/email` | Kullanıcının adresleri ve servis durumu |
+| POST | `/email` | Yeni `@qrders.com.tr` adresi oluşturur |
+| GET | `/email/availability` | Kullanıcı adı uygunluk kontrolü |
+| POST | `/email/forwarding` | Hedef adresi tanımlar, doğrulama başlatır |
+| PATCH | `/email/forwarding` | Durumu yeniler, açar/kapatır, hedefi değiştirir |
+| DELETE | `/email/forwarding` | Yönlendirmeyi kaldırır |
+| DELETE | `/email` | Adresi tamamen siler |
+
+`/api/email` ön eki de aynı uçlara yönlenir. Yalnızca gelen e-posta yönlendirmesi yapılır; posta
+kutusu veya giden e-posta gönderimi yoktur.
 
 ### İçerik ve destek
 | Yöntem | Yol | Açıklama |

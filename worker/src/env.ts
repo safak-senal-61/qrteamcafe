@@ -5,6 +5,11 @@ export interface Env {
   ONESIGNAL_APP_ID: string;
   ONESIGNAL_REST_API_KEY: string;
   CORS_ORIGINS?: string;
+  /** Cloudflare Email Routing (Cafe Maili) */
+  CLOUDFLARE_API_TOKEN?: string;
+  CLOUDFLARE_ZONE_ID?: string;
+  CLOUDFLARE_ACCOUNT_ID?: string;
+  EMAIL_DOMAIN?: string;
   ROOMS: DurableObjectNamespace;
 }
 
