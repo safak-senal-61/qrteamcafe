@@ -1,3 +1,8 @@
+## 1.3.0
+- "Köprüyü durdur" düğmesi artık köprüyü kapatıyor ve aynı sayfada durum "Durduruldu" olarak görünüyor; yerine "Köprüyü başlat" düğmesi geliyor.
+- Durdurulmuşken panelden gelen ödeme istekleri, ne yapılacağını söyleyen bir hata mesajıyla reddediliyor.
+- Köprüyü durdurmak uygulamayı kapatmıyor; ayar sayfası açık kalıyor, başlatmak için uygulamaya yeniden çift tıklamak gerekmiyor.
+
 ## 1.2.0
 - Uygulama içinden güncelleme: yeni sürüm çıktığında ayar ekranında "Şimdi güncelle" butonu ve sürüm notları görünür. Silip yeniden yüklemeniz gerekmez.
 - Güncelleme sırasında ayarlarınız ve bilgisayarla başlatma tercihiniz korunur; köprü kendiliğinden yeniden açılır.

@@ -15,10 +15,11 @@ const ADAPTERS = {
   gmp3,
 };
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const afterUpdate = process.argv.includes('--after-update');
 let bindAttempts = 0;
 const recent = [];
+let bridgeStopped = false;
 const pushLog = (entry) => {
   recent.unshift({ at: new Date().toISOString(), ...entry });
   recent.length = Math.min(recent.length, 20);
@@ -123,6 +124,7 @@ const server = http.createServer(async (req, res) => {
           merchantId: config.merchantId,
         },
         autostart: await autostartStatus(),
+        stopped: bridgeStopped,
         log: recent,
       }, origin);
       return;
@@ -154,9 +156,16 @@ const server = http.createServer(async (req, res) => {
       json(res, 200, await applyUpdate(VERSION), origin);
       return;
     }
-    if (req.method === 'POST' && url.pathname === '/api/quit') {
-      json(res, 200, { ok: true }, origin);
-      setTimeout(() => process.exit(0), 200);
+    if (req.method === 'POST' && (url.pathname === '/api/stop' || url.pathname === '/api/quit')) {
+      bridgeStopped = true;
+      console.log('[bridge] durduruldu');
+      json(res, 200, { ok: true, stopped: true }, origin);
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/start') {
+      bridgeStopped = false;
+      console.log('[bridge] baslatildi');
+      json(res, 200, { ok: true, stopped: false }, origin);
       return;
     }
   }
@@ -211,6 +220,11 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && url.pathname === '/pay') {
+    if (bridgeStopped) {
+      json(res, 503, { ok: false, message: 'Köprü durduruldu. Yönetim sayfasından başlatın.' }, origin);
+      return;
+    }
+
     let body;
     try {
       body = await readBody(req);

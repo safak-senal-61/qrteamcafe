@@ -134,9 +134,10 @@ code{background:var(--paper2);padding:2px 6px;border-radius:6px;font-size:12px}
   </section>
 
   <section class="card wide">
-    <h2>Köprüyü durdur</h2>
-    <p class="sub">Durdurursanız panel POS cihazına ulaşamaz. Tekrar başlatmak için uygulamaya çift tıklamanız yeterli.</p>
-    <div class="btns"><button class="danger" id="quit">Köprüyü durdur</button></div>
+    <h2 id="powerTitle">Köprüyü durdur</h2>
+    <p class="sub" id="powerSub">Durdurursanız panel POS cihazına ulaşamaz. Tekrar başlatmak için aşağıdaki düğmeyi kullanın.</p>
+    <div class="btns"><button class="danger" id="quit">Köprüyü durdur</button><button id="start" style="display:none">Köprüyü başlat</button></div>
+    <div class="msg" id="powerMsg"></div>
   </section>
 </main>
 <script>
@@ -148,6 +149,7 @@ async function load(){
   const s=await api('/api/status');
   for(const k of ['adapter','deviceHost','devicePort','terminalId','merchantId'])$(k).value=s.config[k]??'';
   $('curVer').textContent=s.version;$('ver').textContent=' · v'+s.version;
+  setPower(!!s.stopped);
   $('auto').checked=!!s.autostart.enabled;
   $('auto').disabled=!s.autostart.supported;
   if(!s.autostart.supported)$('autoMsg').textContent='Otomatik başlatma yalnızca indirilen uygulamada kullanılabilir.';
@@ -157,7 +159,16 @@ async function load(){
 $('form').onsubmit=async e=>{e.preventDefault();const r=await api('/api/settings',{adapter:$('adapter').value,deviceHost:$('deviceHost').value.trim(),devicePort:$('devicePort').value,terminalId:$('terminalId').value.trim(),merchantId:$('merchantId').value.trim()});say('saveMsg',r.ok?'Ayarlar kaydedildi.':(r.message||'Kaydedilemedi.'),r.ok)};
 $('auto').onchange=async()=>{const r=await api('/api/autostart',{enabled:$('auto').checked});say('autoMsg',r.ok?($('auto').checked?'Bilgisayar açıldığında otomatik başlayacak.':'Otomatik başlatma kapatıldı.'):'Ayar değiştirilemedi.',r.ok);if(!r.ok)$('auto').checked=!$('auto').checked};
 $('probe').onclick=async()=>{say('probeMsg','Test ediliyor...',true);const r=await api('/probe',{});say('probeMsg',r.ok?'Cihaza ulaşıldı.':(r.message||'Cihaza ulaşılamadı.'),r.ok);$('probeInfo').textContent=r.ok?'Cihaz yanıt veriyor.':'Cihaz IP adresini ve portu kontrol edin.'};
-$('quit').onclick=async()=>{if(!confirm('Köprü durdurulsun mu? Panel POS cihazına ulaşamaz.'))return;await api('/api/quit',{});$('state').textContent='Durduruldu';$('dot').className='dot off'};
+function setPower(stopped){
+  $('state').textContent=stopped?'Durduruldu':'Çalışıyor';
+  $('dot').className='dot'+(stopped?' off':'');
+  $('powerTitle').textContent=stopped?'Köprü durduruldu':'Köprüyü durdur';
+  $('powerSub').textContent=stopped?'Köprü şu anda kapalı; panel POS cihazına ulaşamaz. Yeniden açmak için aşağıdaki düğmeyi kullanın.':'Durdurursanız panel POS cihazına ulaşamaz. Tekrar başlatmak için aşağıdaki düğmeyi kullanın.';
+  $('quit').style.display=stopped?'none':'';
+  $('start').style.display=stopped?'':'none';
+}
+$('quit').onclick=async()=>{if(!confirm('Köprü durdurulsun mu? Panel POS cihazına ulaşamaz.'))return;const r=await api('/api/stop',{});if(!r.ok){say('powerMsg',r.message||'Durdurulamadı.',false);return}setPower(true);$('powerMsg').textContent='Köprü durduruldu.';$('powerMsg').className='msg'};
+$('start').onclick=async()=>{const r=await api('/api/start',{});if(!r.ok){say('powerMsg',r.message||'Başlatılamadı.',false);return}setPower(false);say('powerMsg','Köprü yeniden başlatıldı.',true)};
 
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const inline=t=>esc(t).replace(/\\*\\*(.+?)\\*\\*/g,'<strong>$1</strong>').replace(/\x60(.+?)\x60/g,'<code>$1</code>');

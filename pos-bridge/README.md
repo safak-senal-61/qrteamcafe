@@ -26,7 +26,8 @@ Node.js kurulumu gerekmez. Dosyaya çift tıklayın: köprü arka planda başlar
 - Pencere açık tutmak gerekmez; konsol penceresi yoktur.
 - İlk açılışta bilgisayarla birlikte otomatik başlama açılır (sayfadan kapatılabilir).
 - Ayar sayfasını kapatmak köprüyü durdurmaz. Durdurmak için sayfadaki
-  "Köprüyü durdur" düğmesini kullanın.
+  "Köprüyü durdur" düğmesini kullanın; durdurunca aynı yerde "Köprüyü başlat"
+  düğmesi çıkar ve köprüyü yeniden açarsınız.
 - Uygulamaya tekrar çift tıklamak yeni kopya açmaz, ayar sayfasını gösterir.
 
 Bu dosyalar `pos-bridge-v*` etiketi atıldığında GitHub Actions ile otomatik üretilir.
