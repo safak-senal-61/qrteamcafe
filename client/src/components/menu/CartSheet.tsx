@@ -215,6 +215,16 @@ export function CartSheet({
     }
   };
 
+  // Tüm ürünleri değerlendirilen siparişte değerlendirme butonu gizlenir.
+  const isOrderFullyReviewed = (order: Order) => {
+    const reviews = order.reviews ?? [];
+    if (reviews.length === 0) return false;
+    if (!order.items || order.items.length === 0) return true;
+    return order.items.every((item) =>
+      reviews.some((review) => review.productId === item.product?.id),
+    );
+  };
+
   const handleCheckout = async () => {
     // Security Checks
     setLoading(true);
@@ -561,7 +571,7 @@ export function CartSheet({
                          </div>
                        )}
 
-                       {['READY', 'DELIVERED', 'COMPLETED', 'PAID'].includes(order.status) && (
+                       {['READY', 'DELIVERED', 'COMPLETED', 'PAID'].includes(order.status) && !isOrderFullyReviewed(order) && (
                          <div className="mt-4 pl-3">
                            <Button 
                              variant="outline"
