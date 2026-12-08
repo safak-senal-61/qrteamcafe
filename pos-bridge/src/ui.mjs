@@ -54,16 +54,35 @@ th{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted
 .empty{color:var(--muted);font-size:13px;padding:8px 0}
 .note{font-size:12px;color:var(--muted);line-height:1.6}
 code{background:var(--paper2);padding:2px 6px;border-radius:6px;font-size:12px}
+.ver{font-size:11.5px;color:#b9bdb3;margin-left:10px}
+.upd{border:2px solid var(--copper);background:#fff8f3}
+.upd h2{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:16px}
+.badge{background:var(--copper);color:#fff;border-radius:999px;font-size:11px;padding:3px 10px;font-weight:700}
+.notes{margin:12px 0 4px;max-height:260px;overflow:auto;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:12px;font-size:13px;line-height:1.55}
+.notes h4{margin:10px 0 4px;font-size:13px}.notes h4:first-child{margin-top:0}
+.notes ul{margin:4px 0 8px;padding-left:20px}.notes p{margin:4px 0}
+.notes .vh{font-weight:700;color:var(--copper);margin-top:12px;font-size:12.5px}.notes .vh:first-child{margin-top:0}
+.bar2{height:10px;border-radius:999px;background:var(--paper2);overflow:hidden;margin-top:14px;display:none}
+.bar2 i{display:block;height:100%;width:0;background:var(--copper);transition:width .25s}
 @media(max-width:720px){main{grid-template-columns:1fr;padding:16px}.pill{display:none}}
 </style>
 </head>
 <body>
 <header><div class="bar">
   <img src="${LOGO_DATA_URL}" alt="">
-  <div><h1>qrders<i>.</i> POS Köprüsü</h1><p>Panel ile POS cihazınız arasındaki yerel bağlantı</p></div>
+  <div><h1>qrders<i>.</i> POS Köprüsü</h1><p>Panel ile POS cihazınız arasındaki yerel bağlantı<span class="ver" id="ver"></span></p></div>
   <span class="pill"><span class="dot" id="dot"></span><span id="state">Çalışıyor</span></span>
 </div></header>
 <main>
+  <section class="card wide upd" id="updCard" style="display:none">
+    <h2>Yeni sürüm hazır <span class="badge" id="updBadge"></span></h2>
+    <p class="sub" id="updSub"></p>
+    <div class="notes" id="updNotes"></div>
+    <div class="bar2" id="updBar"><i id="updFill"></i></div>
+    <div class="btns"><button id="updBtn">Şimdi güncelle</button><a id="updLink" class="note" style="display:none;align-self:center" target="_blank" rel="noopener">İndirme sayfasını aç</a></div>
+    <div class="msg" id="updMsg"></div>
+    <p class="note">Ayarlarınız korunur. Güncelleme sırasında köprü birkaç saniye kapanıp kendiliğinden yeniden açılır; bu sırada ödeme göndermeyin.</p>
+  </section>
   <section class="card">
     <h2>Arka planda çalışsın</h2>
     <p class="sub">Açıkken bu pencereyi tutmanıza gerek yok. Bilgisayar açıldığında köprü kendiliğinden başlar, ekranda pencere görünmez.</p>
@@ -71,6 +90,13 @@ code{background:var(--paper2);padding:2px 6px;border-radius:6px;font-size:12px}
       <label class="toggle"><input type="checkbox" id="auto"><span></span></label></div>
     <div class="msg" id="autoMsg"></div>
     <p class="note">Bu sayfayı kapatabilirsiniz; köprü çalışmaya devam eder. Tekrar açmak için <code>http://127.0.0.1:4777</code> adresine gidin ya da uygulamaya yeniden çift tıklayın.</p>
+  </section>
+
+  <section class="card">
+    <h2>Sürüm</h2>
+    <p class="sub">Yüklü sürüm: <strong id="curVer">-</strong></p>
+    <div class="btns"><button class="ghost" id="chk">Güncellemeleri denetle</button></div>
+    <div class="msg" id="chkMsg"></div>
   </section>
 
   <section class="card">
@@ -121,6 +147,7 @@ const fmt=d=>new Date(d).toLocaleString('tr-TR');
 async function load(){
   const s=await api('/api/status');
   for(const k of ['adapter','deviceHost','devicePort','terminalId','merchantId'])$(k).value=s.config[k]??'';
+  $('curVer').textContent=s.version;$('ver').textContent=' · v'+s.version;
   $('auto').checked=!!s.autostart.enabled;
   $('auto').disabled=!s.autostart.supported;
   if(!s.autostart.supported)$('autoMsg').textContent='Otomatik başlatma yalnızca indirilen uygulamada kullanılabilir.';
@@ -131,7 +158,55 @@ $('form').onsubmit=async e=>{e.preventDefault();const r=await api('/api/settings
 $('auto').onchange=async()=>{const r=await api('/api/autostart',{enabled:$('auto').checked});say('autoMsg',r.ok?($('auto').checked?'Bilgisayar açıldığında otomatik başlayacak.':'Otomatik başlatma kapatıldı.'):'Ayar değiştirilemedi.',r.ok);if(!r.ok)$('auto').checked=!$('auto').checked};
 $('probe').onclick=async()=>{say('probeMsg','Test ediliyor...',true);const r=await api('/probe',{});say('probeMsg',r.ok?'Cihaza ulaşıldı.':(r.message||'Cihaza ulaşılamadı.'),r.ok);$('probeInfo').textContent=r.ok?'Cihaz yanıt veriyor.':'Cihaz IP adresini ve portu kontrol edin.'};
 $('quit').onclick=async()=>{if(!confirm('Köprü durdurulsun mu? Panel POS cihazına ulaşamaz.'))return;await api('/api/quit',{});$('state').textContent='Durduruldu';$('dot').className='dot off'};
-load();setInterval(load,8000);
+
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const inline=t=>esc(t).replace(/\\*\\*(.+?)\\*\\*/g,'<strong>$1</strong>').replace(/\x60(.+?)\x60/g,'<code>$1</code>');
+function md(src){let out='',ul=false;const close=()=>{if(ul){out+='</ul>';ul=false}};
+  for(const raw of String(src||'').split(/\\r?\\n/)){const l=raw.trim();
+    if(/^[-*] /.test(l)){if(!ul){out+='<ul>';ul=true}out+='<li>'+inline(l.slice(2))+'</li>'}
+    else if(/^#{1,4} /.test(l)){close();out+='<h4>'+inline(l.replace(/^#+ /,''))+'</h4>'}
+    else if(l){close();out+='<p>'+inline(l)+'</p>'}else close()}
+  close();return out||'<p>Bu sürüm için not yazılmamış.</p>'}
+let updating=false;
+function showUpdate(u){
+  const card=$('updCard');
+  if(!u||!u.available){card.style.display='none';return}
+  card.style.display='';
+  $('updBadge').textContent='v'+u.current+' → v'+u.latest;
+  $('updSub').textContent='Yayın tarihi: '+new Date(u.publishedAt).toLocaleDateString('tr-TR')+(u.size?' · Boyut: '+(u.size/1048576).toFixed(0)+' MB':'');
+  $('updNotes').innerHTML=u.notes.map(n=>'<div class="vh">Sürüm '+esc(n.version)+' · '+new Date(n.date).toLocaleDateString('tr-TR')+'</div>'+md(n.body)).join('');
+  const can=u.canSelfUpdate&&u.hasAsset;
+  $('updBtn').style.display=can?'':'none';
+  $('updLink').style.display=can?'none':'';$('updLink').href=u.releaseUrl;
+  if(!can)say('updMsg','Bu çalışma şeklinde otomatik güncelleme yapılamıyor; indirme sayfasından yeni dosyayı alın.',false)}
+async function checkUpdate(force){
+  const u=await api('/api/update'+(force?'?force=1':''));
+  if(!u.ok)return u;
+  if(!updating)showUpdate(u);
+  if(u.state&&u.state.phase!=='idle'&&!updating)trackUpdate();
+  return u}
+$('chk').onclick=async()=>{say('chkMsg','Denetleniyor...',true);const u=await checkUpdate(true);
+  say('chkMsg',!u.ok?(u.message||'Denetlenemedi.'):u.available?'Yeni sürüm bulundu: v'+u.latest:'En güncel sürümdesiniz.',u.ok)};
+$('updBtn').onclick=async()=>{
+  if(!confirm('Köprü güncellenip yeniden başlatılsın mı? Birkaç saniye bağlantı kesilir.'))return;
+  const r=await api('/api/update/apply',{});
+  if(!r.ok){say('updMsg',r.message||'Başlatılamadı.',false);return}
+  trackUpdate()};
+function trackUpdate(){
+  updating=true;$('updBtn').disabled=true;$('updBar').style.display='block';
+  const oldVer=$('curVer').textContent;
+  const labels={downloading:'Yeni sürüm indiriliyor...',installing:'Kuruluyor...',restarting:'Yeniden başlatılıyor...'};
+  const tick=async()=>{
+    try{const r=await api('/api/update/state');
+      if(r.version&&oldVer&&r.version!==oldVer){say('updMsg','Güncellendi. Sayfa yenileniyor...',true);setTimeout(()=>location.reload(),800);return}
+      const st=r.state;
+      if(st.phase==='error'){updating=false;$('updBtn').disabled=false;$('updBar').style.display='none';say('updMsg',st.message,false);return}
+      $('updFill').style.width=(st.phase==='downloading'?st.percent:100)+'%';
+      say('updMsg',(labels[st.phase]||'Hazırlanıyor...')+(st.phase==='downloading'?' %'+st.percent:''),true)
+    }catch{say('updMsg','Yeniden başlatılıyor, bağlantı bekleniyor...',true);$('updFill').style.width='100%'}
+    setTimeout(tick,900)};
+  tick()}
+load();checkUpdate(false);setInterval(load,8000);setInterval(()=>checkUpdate(false),1800000);
 </script>
 </body></html>`;
 }

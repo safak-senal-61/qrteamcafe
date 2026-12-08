@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { config, saveSettings, isCompiled } from './config.mjs';
 import { renderUi } from './ui.mjs';
+import { checkForUpdate, applyUpdate, getUpdateState, cleanupOldBinary } from './updater.mjs';
 import { autostartStatus, setAutostart, openBrowser } from './system.mjs';
 import { simulator } from './adapters/simulator.mjs';
 import { pax } from './adapters/pax.mjs';
@@ -14,7 +15,9 @@ const ADAPTERS = {
   gmp3,
 };
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
+const afterUpdate = process.argv.includes('--after-update');
+let bindAttempts = 0;
 const recent = [];
 const pushLog = (entry) => {
   recent.unshift({ at: new Date().toISOString(), ...entry });
@@ -138,6 +141,19 @@ const server = http.createServer(async (req, res) => {
       json(res, 200, { ok: await setAutostart(Boolean(body.enabled)) }, origin);
       return;
     }
+    if (req.method === 'GET' && url.pathname === '/api/update') {
+      const info = await checkForUpdate(VERSION, { force: url.searchParams.get('force') === '1' });
+      json(res, 200, { ...info, state: getUpdateState() }, origin);
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/api/update/state') {
+      json(res, 200, { ok: true, version: VERSION, state: getUpdateState() }, origin);
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/update/apply') {
+      json(res, 200, await applyUpdate(VERSION), origin);
+      return;
+    }
     if (req.method === 'POST' && url.pathname === '/api/quit') {
       json(res, 200, { ok: true }, origin);
       setTimeout(() => process.exit(0), 200);
@@ -242,6 +258,12 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.on('error', (error) => {
+  if (error.code === 'EADDRINUSE' && afterUpdate && bindAttempts < 40) {
+    // Güncelleme sonrası: eski sürümün kapanmasını bekle.
+    bindAttempts += 1;
+    setTimeout(start, 500);
+    return;
+  }
   if (error.code === 'EADDRINUSE') {
     // Köprü zaten çalışıyor: yeni bir kopya açmak yerine yönetim sayfasını göster.
     console.log('QRders POS köprüsü zaten çalışıyor.');
@@ -253,13 +275,14 @@ server.on('error', (error) => {
   process.exit(1);
 });
 
-server.listen(config.listenPort, config.listenHost, async () => {
+const onListening = async () => {
   console.log('QRders POS köprüsü çalışıyor');
   console.log(`  Adres   : ${uiUrl()}`);
   console.log(`  Adaptör : ${config.adapter}`);
   console.log(`  Cihaz   : ${config.deviceHost}:${config.devicePort}`);
 
   if (!isCompiled) return;
+  cleanupOldBinary();
   const background = process.argv.includes('--background');
   if (!background) {
     // İlk kurulumda bilgisayarla birlikte başlamayı açar ve yönetim sayfasını gösterir.
@@ -267,4 +290,11 @@ server.listen(config.listenPort, config.listenHost, async () => {
     if (status.supported && !status.enabled) await setAutostart(true);
     openBrowser(uiUrl());
   }
-});
+};
+
+server.once('listening', onListening);
+
+function start() {
+  server.listen(config.listenPort, config.listenHost);
+}
+start();

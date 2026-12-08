@@ -19,10 +19,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+      - name: Check version matches tag
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#pos-bridge-v}"
+          grep -q "const VERSION = '${TAG_VERSION}'" src/index.mjs || { echo "src/index.mjs VERSION etiketle (${TAG_VERSION}) uyusmuyor"; exit 1; }
       - name: Build Windows exe (icon, no console window)
         run: |
           mkdir -p dist
-          bun build --compile --target=bun-windows-x64 --windows-hide-console --windows-icon=assets/icon.ico --windows-title="QRders POS Köprüsü" --windows-publisher=qrders --windows-version=1.1.0.0 src/index.mjs --outfile dist/qrders-pos-bridge-windows-x64.exe
+          bun build --compile --target=bun-windows-x64 --windows-hide-console --windows-icon=assets/icon.ico --windows-title="QRders POS Köprüsü" --windows-publisher=qrders --windows-version=$(grep -o "const VERSION = '[0-9.]*'" src/index.mjs | grep -o '[0-9.]*').0 src/index.mjs --outfile dist/qrders-pos-bridge-windows-x64.exe
       - uses: actions/upload-artifact@v4
         with:
           name: pos-bridge-windows
@@ -53,6 +58,12 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - name: Extract release notes
+        run: |
+          VERSION="${GITHUB_REF_NAME#pos-bridge-v}"
+          awk -v v="$VERSION" '$0=="## " v {f=1; next} /^## / {f=0} f' pos-bridge/CHANGELOG.md > notes.md
+          cat notes.md
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -60,3 +71,4 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*
+          body_path: notes.md
