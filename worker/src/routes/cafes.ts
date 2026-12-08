@@ -47,6 +47,8 @@ const COLUMN_BY_FIELD: Record<string, string> = {
   posMerchantId: 'pos_merchant_id',
   posApiKey: 'pos_api_key',
   posPaymentPath: 'pos_payment_path',
+  posBridgeUrl: 'pos_bridge_url',
+  posAdapter: 'pos_adapter',
 };
 
 let posColumnsReady = false;
@@ -62,6 +64,8 @@ async function ensurePosColumns(sql: any) {
     sql`alter table cafes add column if not exists pos_merchant_id text`,
     sql`alter table cafes add column if not exists pos_api_key text`,
     sql`alter table cafes add column if not exists pos_payment_path text`,
+    sql`alter table cafes add column if not exists pos_bridge_url text`,
+    sql`alter table cafes add column if not exists pos_adapter text`,
   ];
   // Kolon eklenemezse ayar kaydı yine çalışsın; her ifade ayrı denenir.
   const results = await Promise.allSettled(statements);

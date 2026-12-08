@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -8,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import {
+  BookOpen,
   CreditCard,
   Loader2,
   Plug,
@@ -23,23 +25,25 @@ import { toast } from 'sonner';
 interface PosForm {
   posEnabled: boolean;
   posProvider: string;
+  posAdapter: string;
+  posBridgeUrl: string;
   posTerminalId: string;
   posIpAddress: string;
   posPort: string;
   posMerchantId: string;
   posApiKey: string;
-  posPaymentPath: string;
 }
 
 const EMPTY_FORM: PosForm = {
   posEnabled: false,
   posProvider: 'ingenico',
+  posAdapter: 'simulator',
+  posBridgeUrl: 'http://127.0.0.1:4777',
   posTerminalId: '',
   posIpAddress: '',
   posPort: '8080',
   posMerchantId: '',
   posApiKey: '',
-  posPaymentPath: '/payment',
 };
 
 const PROVIDERS = [
@@ -51,16 +55,25 @@ const PROVIDERS = [
   { value: 'other', label: 'Diğer' },
 ];
 
+const ADAPTERS = [
+  { value: 'simulator', label: 'Simülatör (cihazsız test)' },
+  { value: 'pax', label: 'PAX POSLink' },
+  { value: 'ingenico', label: 'Ingenico ECR' },
+  { value: 'gmp3', label: 'GMP-3 (yeni nesil ökc)' },
+];
+
 export default function PosIntegrationPage() {
   const [cafeId, setCafeId] = useState<string | null>(null);
   const [form, setForm] = useState<PosForm>(EMPTY_FORM);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [bridgeStatus, setBridgeStatus] = useState<'unknown' | 'online' | 'offline'>('unknown');
   const [deviceStatus, setDeviceStatus] = useState<'unknown' | 'online' | 'offline'>('unknown');
   const [hasSavedKey, setHasSavedKey] = useState(false);
   const [amount, setAmount] = useState('');
   const [sending, setSending] = useState(false);
+  const [lastResult, setLastResult] = useState<string | null>(null);
 
   useEffect(() => {
     const userStr = localStorage.getItem('user');
@@ -90,12 +103,13 @@ export default function PosIntegrationPage() {
         setForm({
           posEnabled: Boolean(data.posEnabled),
           posProvider: data.posProvider || 'ingenico',
+          posAdapter: data.posAdapter || 'simulator',
+          posBridgeUrl: data.posBridgeUrl || 'http://127.0.0.1:4777',
           posTerminalId: data.posTerminalId || '',
           posIpAddress: data.posIpAddress || '',
           posPort: data.posPort ? String(data.posPort) : '8080',
           posMerchantId: data.posMerchantId || '',
           posApiKey: '',
-          posPaymentPath: data.posPaymentPath || '/payment',
         });
       } catch (error) {
         console.error(error);
@@ -115,12 +129,7 @@ export default function PosIntegrationPage() {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
-  const deviceBaseUrl = () => {
-    const ip = form.posIpAddress.trim();
-    if (!ip) return null;
-    const port = form.posPort.trim() || '8080';
-    return `http://${ip}:${port}`;
-  };
+  const bridgeBase = () => form.posBridgeUrl.trim().replace(/\/+$/, '') || 'http://127.0.0.1:4777';
 
   const handleSave = async () => {
     if (!cafeId) return;
@@ -129,16 +138,19 @@ export default function PosIntegrationPage() {
       const payload: Record<string, unknown> = {
         posEnabled: form.posEnabled,
         posProvider: form.posProvider,
+        posAdapter: form.posAdapter,
+        posBridgeUrl: form.posBridgeUrl.trim(),
         posTerminalId: form.posTerminalId.trim(),
         posIpAddress: form.posIpAddress.trim(),
         posPort: Number(form.posPort) || 0,
         posMerchantId: form.posMerchantId.trim(),
-        posPaymentPath: form.posPaymentPath.trim() || '/payment',
       };
-      // Şifre alanı boş bırakıldıysa kayıtlı şifre korunur.
       if (form.posApiKey.trim()) payload.posApiKey = form.posApiKey.trim();
 
       await api.patch(`/cafes/${cafeId}`, payload);
+
+      if (form.posApiKey.trim()) setHasSavedKey(true);
+      setForm((prev) => ({ ...prev, posApiKey: '' }));
       toast.success('POS ayarları kaydedildi.');
     } catch (error) {
       console.error(error);
@@ -149,71 +161,90 @@ export default function PosIntegrationPage() {
   };
 
   const handleTest = async () => {
-    const base = deviceBaseUrl();
-    if (!base) {
-      toast.error('Önce POS cihazının IP adresini girin.');
-      return;
-    }
-
     setTesting(true);
+    setBridgeStatus('unknown');
     setDeviceStatus('unknown');
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4000);
 
     try {
-      await fetch(base, { mode: 'no-cors', signal: controller.signal });
-      setDeviceStatus('online');
-      toast.success('Cihaz ağda yanıt veriyor.');
-    } catch {
-      setDeviceStatus('offline');
-      toast.error('Cihaza ulaşılamadı. Aynı Wi-Fi ağında ve sabit IP kullanıyor musunuz?');
+      const healthRes = await fetch(`${bridgeBase()}/health`);
+      if (!healthRes.ok) throw new Error(`Köprü HTTP ${healthRes.status}`);
+      setBridgeStatus('online');
+
+      const probeRes = await fetch(`${bridgeBase()}/probe`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          adapter: form.posAdapter,
+          deviceHost: form.posIpAddress.trim(),
+          devicePort: Number(form.posPort) || 8080,
+        }),
+      });
+      const probe = await probeRes.json();
+
+      if (probe?.online) {
+        setDeviceStatus('online');
+        toast.success('Köprü ve cihaz bağlantısı hazır.');
+      } else {
+        setDeviceStatus('offline');
+        toast.error(probe?.detail || 'Köprü çalışıyor ama cihaza ulaşılamadı.');
+      }
+    } catch (error) {
+      console.error(error);
+      setBridgeStatus('offline');
+      toast.error('Köprüye ulaşılamadı. Köprü restoran bilgisayarında çalışıyor mu?');
     } finally {
-      clearTimeout(timer);
       setTesting(false);
     }
   };
 
   const handleSendPayment = async () => {
-    const base = deviceBaseUrl();
     const value = Number(amount.replace(',', '.'));
 
-    if (!base) {
-      toast.error('Önce POS cihazının IP adresini girin.');
-      return;
-    }
     if (!Number.isFinite(value) || value <= 0) {
       toast.error('Geçerli bir tutar girin.');
       return;
     }
 
     setSending(true);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
+    setLastResult(null);
 
     try {
-      const path = form.posPaymentPath.startsWith('/') ? form.posPaymentPath : `/${form.posPaymentPath}`;
-      const res = await fetch(`${base}${path}`, {
+      const res = await fetch(`${bridgeBase()}/pay`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
         body: JSON.stringify({
           amount: value,
-          currency: 'TRY',
-          terminalId: form.posTerminalId || undefined,
-          merchantId: form.posMerchantId || undefined,
-          provider: form.posProvider,
+          adapter: form.posAdapter,
+          deviceHost: form.posIpAddress.trim(),
+          devicePort: Number(form.posPort) || 8080,
+          terminalId: form.posTerminalId.trim(),
+          merchantId: form.posMerchantId.trim(),
         }),
       });
 
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setDeviceStatus('online');
-      toast.success('Ödeme POS cihazına gönderildi.');
+      const result = await res.json();
+
+      if (!res.ok || !result?.ok) {
+        throw new Error(result?.message || `Köprü HTTP ${res.status}`);
+      }
+
+      if (result.approved) {
+        setLastResult(
+          `Onaylandı · kod ${result.responseCode || '-'}${
+            result.authCode ? ` · işlem no ${result.authCode}` : ''
+          }`,
+        );
+        toast.success('Ödeme cihazdan onaylandı.');
+      } else {
+        setLastResult(`Reddedildi · kod ${result.responseCode || '-'} ${result.message || ''}`.trim());
+        toast.error('Ödeme onaylanmadı. Cihaz ekranındaki mesajı kontrol edin.');
+      }
     } catch (error) {
+      const message = error instanceof Error ? error.message : 'Ödeme gönderilemedi';
       console.error(error);
-      setDeviceStatus('offline');
-      toast.error('Ödeme cihaza gönderilemedi. Cihazın ödeme yolu ayarını kontrol edin.');
+      setLastResult(`Hata · ${message}`);
+      toast.error('Ödeme cihaza gönderilemedi. Köprü ayarlarını kontrol edin.');
     } finally {
-      clearTimeout(timer);
       setSending(false);
     }
   };
@@ -232,27 +263,35 @@ export default function PosIntegrationPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">POS Cihazı Entegrasyonu</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            İşletmenin yerel ağındaki POS cihazını tanımlayın; ödeme tutarı doğrudan cihaza
-            gönderilsin. Cihazın sabit IP alması ve aynı Wi-Fi ağında olması gerekir.
+            Ödemeler, restoran bilgisayarında çalışan yerel köprü üzerinden POS cihazına aktarılır.
+            Kurulum adımları için rehbere bakın.
           </p>
         </div>
-        <Badge
-          variant="outline"
-          className={
-            form.posEnabled
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-              : 'border-gray-200 bg-gray-50 text-gray-600'
-          }
-        >
-          {form.posEnabled ? 'Entegrasyon aktif' : 'Entegrasyon kapalı'}
-        </Badge>
+        <div className="flex items-center gap-2">
+          <Badge
+            variant="outline"
+            className={
+              form.posEnabled
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                : 'border-gray-200 bg-gray-50 text-gray-600'
+            }
+          >
+            {form.posEnabled ? 'Entegrasyon aktif' : 'Entegrasyon kapalı'}
+          </Badge>
+          <Button asChild variant="outline" size="sm" className="gap-2">
+            <Link href="/pos-kurulum" target="_blank">
+              <BookOpen className="h-4 w-4" />
+              Kurulum rehberi
+            </Link>
+          </Button>
+        </div>
       </div>
 
       <Card className="rounded-2xl">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <CreditCard className="h-4 w-4 text-primary" />
-            Cihaz Bilgileri
+            Cihaz ve Köprü Bilgileri
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -284,32 +323,42 @@ export default function PosIntegrationPage() {
             </div>
 
             <div className="space-y-1.5">
+              <Label htmlFor="pos-adapter">Protokol (adaptör)</Label>
+              <select
+                id="pos-adapter"
+                value={form.posAdapter}
+                onChange={(event) => update('posAdapter', event.target.value)}
+                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+              >
+                {ADAPTERS.map((adapter) => (
+                  <option key={adapter.value} value={adapter.value}>
+                    {adapter.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <Label htmlFor="pos-bridge">Yerel köprü adresi</Label>
+              <Input
+                id="pos-bridge"
+                value={form.posBridgeUrl}
+                onChange={(event) => update('posBridgeUrl', event.target.value)}
+                placeholder="http://127.0.0.1:4777"
+              />
+              <p className="text-xs text-muted-foreground">
+                Köprü, POS cihazının bağlı olduğu bilgisayarda çalışır. Aynı bilgisayardan
+                bağlanıyorsanız bu adresi değiştirmeyin.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
               <Label htmlFor="pos-terminal">Terminal numarası</Label>
               <Input
                 id="pos-terminal"
                 value={form.posTerminalId}
                 onChange={(event) => update('posTerminalId', event.target.value)}
                 placeholder="Örn. 12345678"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="pos-ip">Cihaz IP adresi</Label>
-              <Input
-                id="pos-ip"
-                value={form.posIpAddress}
-                onChange={(event) => update('posIpAddress', event.target.value)}
-                placeholder="192.168.1.50"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="pos-port">Port</Label>
-              <Input
-                id="pos-port"
-                value={form.posPort}
-                onChange={(event) => update('posPort', event.target.value)}
-                placeholder="8080"
               />
             </div>
 
@@ -324,12 +373,22 @@ export default function PosIntegrationPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="pos-path">Ödeme yolu (path)</Label>
+              <Label htmlFor="pos-ip">Cihaz IP adresi</Label>
               <Input
-                id="pos-path"
-                value={form.posPaymentPath}
-                onChange={(event) => update('posPaymentPath', event.target.value)}
-                placeholder="/payment"
+                id="pos-ip"
+                value={form.posIpAddress}
+                onChange={(event) => update('posIpAddress', event.target.value)}
+                placeholder="192.168.1.50"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="pos-port">ECR portu</Label>
+              <Input
+                id="pos-port"
+                value={form.posPort}
+                onChange={(event) => update('posPort', event.target.value)}
+                placeholder="8080"
               />
             </div>
 
@@ -348,7 +407,7 @@ export default function PosIntegrationPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button onClick={handleSave} disabled={saving} className="gap-2">
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
               Kaydet
@@ -357,16 +416,24 @@ export default function PosIntegrationPage() {
               {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plug className="h-4 w-4" />}
               Bağlantıyı Test Et
             </Button>
+            {bridgeStatus !== 'unknown' && (
+              <span
+                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${
+                  bridgeStatus === 'online' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'
+                }`}
+              >
+                {bridgeStatus === 'online' ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
+                {bridgeStatus === 'online' ? 'Köprü çalışıyor' : 'Köprü yok'}
+              </span>
+            )}
             {deviceStatus !== 'unknown' && (
               <span
                 className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${
-                  deviceStatus === 'online'
-                    ? 'bg-emerald-50 text-emerald-700'
-                    : 'bg-red-50 text-red-600'
+                  deviceStatus === 'online' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
                 }`}
               >
                 {deviceStatus === 'online' ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
-                {deviceStatus === 'online' ? 'Cihaz çevrimiçi' : 'Cihaz çevrimdışı'}
+                {deviceStatus === 'online' ? 'Cihaz çevrimiçi' : 'Cihaz yanıt vermiyor'}
               </span>
             )}
           </div>
@@ -397,9 +464,12 @@ export default function PosIntegrationPage() {
               POS&apos;a Gönder
             </Button>
           </div>
+          {lastResult && (
+            <p className="rounded-xl bg-gray-50 px-3 py-2 text-sm text-gray-700">{lastResult}</p>
+          )}
           <p className="text-xs text-muted-foreground">
-            İstek, bu bilgisayardan cihazın IP adresine gönderilir. Cihaz farklı bir ödeme yolu
-            kullanıyorsa yukarıdaki path alanını cihazın dökümanına göre güncelleyin.
+            Tutar köprüye, köprü cihaza iletir. Kart okutma ve PIN girişi cihaz üzerinde yapılır;
+            banka onayı sonrası sonuç bu ekrana döner.
           </p>
         </CardContent>
       </Card>
@@ -407,11 +477,14 @@ export default function PosIntegrationPage() {
       <div className="flex gap-3 rounded-2xl border border-blue-100 bg-blue-50/60 p-4 text-sm text-blue-900">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
         <div className="space-y-1">
-          <p className="font-medium">Nasıl çalışır?</p>
+          <p className="font-medium">Bilmen gerekenler</p>
           <p>
-            Bu sayfa cihaz bilgilerini işletme kaydında saklar. Ödeme gönderimi, tutar ve terminal
-            bilgisini cihazın yerel HTTP arayüzüne iletir; cihaz kendi ekranından kart okutmayı
-            başlatır. Cihazın sabit IP alması ve yönetim panelinin aynı ağda açılması gerekir.
+            Panel tarayıcıdan cihaza doğrudan bağlanamaz; bu yüzden köprü gerekir. Köprü kurulumu ve
+            cihazda ECR modunun açılması için
+            <Link href="/pos-kurulum" target="_blank" className="mx-1 underline">
+              kurulum rehberini
+            </Link>
+            takip edin.
           </p>
         </div>
       </div>

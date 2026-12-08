@@ -34,6 +34,7 @@ export default function Footer() {
               <li><Link href="/features">{nav('features')}</Link></li>
               <li><Link href="/pricing">{nav('pricing')}</Link></li>
               <li><Link href="/roadmap">{nav('roadmap')}</Link></li>
+              <li><Link href="/pos-kurulum">{nav('posGuide')}</Link></li>
             </ul>
           </div>
 

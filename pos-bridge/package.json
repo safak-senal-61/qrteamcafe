@@ -1,0 +1,16 @@
+{
+  "name": "qrders-pos-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "QRders yerel POS köprüsü: panel ile POS cihazı arasında ödeme aktarımı",
+  "main": "src/index.mjs",
+  "scripts": {
+    "start": "node src/index.mjs",
+    "dev": "node --watch src/index.mjs",
+    "simulate": "POS_ADAPTER=simulator node src/index.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
