@@ -142,6 +142,7 @@ export default function MenuClient({
   useEffect(() => {
     // Socket connection
     let socket: Socket | undefined;
+    let visibilityCleanup: (() => void) | undefined;
 
     if (cafeId && currentTableId) {
       socket = io(API_URL, {
@@ -154,6 +155,14 @@ export default function MenuClient({
         console.log('Connected to websocket, joining table:', currentTableId);
         socket?.emit('joinTable', { cafeId, tableId: currentTableId });
       });
+
+      // Sekme arka plana alınınca bağlantıyı kes: masa "aktif" görünmesin.
+      const onVisibility = () => {
+        if (document.hidden) socket?.disconnect();
+        else if (socket && !socket.connected) socket.connect();
+      };
+      document.addEventListener('visibilitychange', onVisibility);
+      visibilityCleanup = () => document.removeEventListener('visibilitychange', onVisibility);
 
       socket.on('tableMoved', (data: { oldTableId: string; newTableId: string; newTableNumber: number }) => {
         console.log('Table moved:', data);
@@ -201,6 +210,7 @@ export default function MenuClient({
     }
 
     return () => {
+      visibilityCleanup?.();
       if (socket) socket.disconnect();
     };
   }, [cafeId, currentTableId, router]);

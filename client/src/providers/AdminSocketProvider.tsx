@@ -9,12 +9,14 @@ interface AdminSocketContextType {
   socket: Socket | null;
   isConnected: boolean;
   activeTablesCount: number;
+  viewingTables: Record<string, number>;
 }
 
 const AdminSocketContext = createContext<AdminSocketContextType>({
   socket: null,
   isConnected: false,
   activeTablesCount: 0,
+  viewingTables: {},
 });
 
 export const useAdminSocket = () => useContext(AdminSocketContext);
@@ -23,6 +25,7 @@ export function AdminSocketProvider({ children }: { children: React.ReactNode })
   const [socket, setSocket] = useState<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   const [activeTablesCount, setActiveTablesCount] = useState(0);
+  const [viewingTables, setViewingTables] = useState<Record<string, number>>({});
   
   // Sound handling
   const soundEnabledRef = useRef(true);
@@ -85,6 +88,19 @@ export function AdminSocketProvider({ children }: { children: React.ReactNode })
       setActiveTablesCount(count);
     });
 
+    newSocket.on('presenceSnapshot', (map: Record<string, number>) => {
+      setViewingTables(map ?? {});
+    });
+
+    newSocket.on('tablePresence', (d: { tableId: string; viewers: number }) => {
+      setViewingTables((prev) => {
+        const next = { ...prev };
+        if (d.viewers > 0) next[d.tableId] = d.viewers;
+        else delete next[d.tableId];
+        return next;
+      });
+    });
+
     // Bağlantıyı başlat (React StrictMode double-mount sorununu önlemek için gecikmeli)
     const connectionTimeout = setTimeout(() => {
       if (!newSocket.connected) {
@@ -102,7 +118,7 @@ export function AdminSocketProvider({ children }: { children: React.ReactNode })
   }, []);
 
   return (
-    <AdminSocketContext.Provider value={{ socket, isConnected, activeTablesCount }}>
+    <AdminSocketContext.Provider value={{ socket, isConnected, activeTablesCount, viewingTables }}>
       {children}
     </AdminSocketContext.Provider>
   );

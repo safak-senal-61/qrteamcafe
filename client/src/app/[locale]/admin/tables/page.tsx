@@ -96,7 +96,7 @@ export default function TablesPage() {
   const [cafeLogo, setCafeLogo] = useState<string | null>(null);
   const [qrTable, setQrTable] = useState<Table | null>(null);
   
-  const { socket } = useAdminSocket();
+  const { socket, viewingTables } = useAdminSocket();
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const fetchCafe = async (id: string) => {
@@ -165,10 +165,16 @@ export default function TablesPage() {
         toast.info(`${newCall.table?.tableNumber || '?'} . Masa garson çağırıyor!`);
       };
 
+      const onTableStatus = () => {
+        if (cafeId) fetchTables(cafeId);
+      };
+
       socket.on('waiterCall', onWaiterCall);
+      socket.on('tableStatusUpdate', onTableStatus);
 
       return () => {
         socket.off('waiterCall', onWaiterCall);
+        socket.off('tableStatusUpdate', onTableStatus);
       };
     }
   }, [socket]);
@@ -406,6 +412,7 @@ export default function TablesPage() {
             {tables.map((table) => {
               const hasActiveCall = table.waiterCalls && table.waiterCalls.length > 0;
               const isOccupied = table.isOccupied;
+              const isViewing = (viewingTables[table.id] ?? 0) > 0;
 
               return (
                 <div
@@ -479,6 +486,11 @@ export default function TablesPage() {
                         )}>
                           {isOccupied ? 'Dolu' : 'Boş'}
                         </span>
+                        {isViewing && (
+                          <span className="text-xs font-semibold px-3 py-1 rounded-full w-full text-center bg-emerald-100 text-emerald-700 animate-pulse">
+                            Menüyü inceliyor
+                          </span>
+                        )}
                         {isOccupied && table.lastOccupiedAt && (
                           <div className="text-xs font-medium text-muted-foreground bg-gray-50 px-2 py-0.5 rounded-md">
                             <TableDuration startTime={table.lastOccupiedAt} />
