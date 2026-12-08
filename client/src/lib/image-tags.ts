@@ -190,7 +190,12 @@ export const rankImages = <T extends ImageCandidate>(items: T[], options: RankOp
     return { item, score };
   });
 
-  return scored
-    .sort((a, b) => b.score - a.score)
-    .map((entry) => entry.item);
+  const sorted = scored.sort((a, b) => b.score - a.score);
+  const matched = sorted.filter((entry) => entry.score > 0);
+
+  // Kategori için yeterli sayıda eşleşme varsa alakasız görselleri hiç
+  // gösterme; az sayıda eşleşme varsa kalanlarla listeyi tamamla.
+  if (matched.length >= 6) return matched.map((entry) => entry.item);
+
+  return sorted.map((entry) => entry.item);
 };
