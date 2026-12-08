@@ -15,6 +15,7 @@ import {
   MessageSquare,
   LayoutTemplate,
   Users,
+  CreditCard,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ReportIssueDialog } from './ReportIssueDialog';
@@ -73,6 +74,11 @@ const menuItems = [
     title: 'Personel',
     href: '/admin/staff',
     icon: Users,
+  },
+  {
+    title: 'POS Cihazı',
+    href: '/admin/pos',
+    icon: CreditCard,
   },
   {
     title: 'Ayarlar',

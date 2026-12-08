@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { useRouter } from '@/navigation';
 import { useCustomerStore } from '@/store/customer-store';
 import { MenuPrintSheet } from '@/components/menu/MenuPrintSheet';
+import { CafeReviewsSection } from '@/components/menu/CafeReviewsSection';
 import { Loader2, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import { API_URL } from '@/lib/api';
@@ -500,7 +501,10 @@ export default function MenuClient({
 
   return (
     <>
-      <div className="print:hidden">{templateNode}</div>
+      <div className="print:hidden">
+        {templateNode}
+        <CafeReviewsSection cafeId={cafeId} />
+      </div>
       <MenuPrintSheet
         cafe={cafe}
         categories={categories}

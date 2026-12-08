@@ -19,7 +19,13 @@ const ORDER_SELECT = `
       'note', oi.note,
       'product', json_build_object('id', p.id, 'name', p.name, 'imageUrl', p.image_url, 'price', p.price)
     )) filter (where oi.id is not null), '[]') as items,
-    json_build_object('id', t.id, 'tableNumber', t.table_number) as table
+    json_build_object('id', t.id, 'tableNumber', t.table_number) as table,
+    coalesce((
+      select json_agg(json_build_object(
+        'id', rv.id, 'productId', rv.product_id, 'rating', rv.rating, 'comment', rv.comment
+      ))
+      from reviews rv where rv.order_id = o.id
+    ), '[]') as reviews
   from orders o
   left join order_items oi on oi.order_id = o.id
   left join products p on p.id = oi.product_id
