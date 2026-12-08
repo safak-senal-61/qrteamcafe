@@ -41,8 +41,25 @@ export const useCustomerStore = create<CustomerState>()(
       name: 'customer-storage',
       partialize: (state) => ({ customer: state.customer, token: state.token, isGuest: state.isGuest }),
       onRehydrateStorage: () => (state) => {
-        state?.setHasHydrated(true);
+        // `state` is undefined when there is nothing persisted yet; the flag must still flip
+        // so the UI does not mistake a returning customer for a guest.
+        if (state) {
+          state.setHasHydrated(true);
+        } else {
+          useCustomerStore.setState({ _hasHydrated: true });
+        }
       },
     }
   )
 );
+
+// Persisted sessions are restored synchronously, but the flag is only written by the
+// rehydration callback. Make sure components mounting afterwards still see it.
+if (typeof window !== 'undefined') {
+  if (useCustomerStore.persist.hasHydrated()) {
+    useCustomerStore.setState({ _hasHydrated: true });
+  }
+  useCustomerStore.persist.onFinishHydration(() => {
+    useCustomerStore.setState({ _hasHydrated: true });
+  });
+}

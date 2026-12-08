@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { useRouter } from '@/navigation';
 import { useCustomerStore } from '@/store/customer-store';
+import { MenuPrintSheet } from '@/components/menu/MenuPrintSheet';
 import { Loader2, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import { API_URL } from '@/lib/api';
@@ -88,7 +89,8 @@ export default function MenuClient({
   const router = useRouter();
   // We can still access searchParams in client component if needed, but we pass essential ones as props
   
-  const { customer, setAuthDialogOpen, isGuest, isAuthDialogOpen } = useCustomerStore();
+  const { customer, setAuthDialogOpen, isGuest, isAuthDialogOpen, _hasHydrated } = useCustomerStore();
+  const hasHydrated = _hasHydrated;
   
   const [cafe, setCafe] = useState<Cafe | null>(initialCafe);
   // Sort categories initially on client side to match user local time
@@ -300,10 +302,16 @@ export default function MenuClient({
   }, [currentTableId, customer, fetchActiveOrders]);
 
   useEffect(() => {
+    // Never show the login form until the saved session has been restored: otherwise a
+    // returning customer sees the form again on every page refresh.
+    if (!hasHydrated) return;
+
     if (!customer && !isGuest && !isDemo) {
       setAuthDialogOpen(true);
+    } else if (customer && isAuthDialogOpen) {
+      setAuthDialogOpen(false);
     }
-  }, [customer, isGuest, setAuthDialogOpen, isDemo]);
+  }, [customer, isGuest, setAuthDialogOpen, isDemo, hasHydrated, isAuthDialogOpen]);
 
   useEffect(() => {
     // If we already have initial data, we might not need to fetch again immediately
@@ -483,10 +491,22 @@ export default function MenuClient({
     isDemoMode,
   };
 
-  if (cafe.templateId === 'modern') return <ModernTemplate {...templateProps} />;
-  if (cafe.templateId === 'minimal') return <MinimalTemplate {...templateProps} />;
-  if (cafe.templateId === 'premium') return <PremiumTemplate {...templateProps} />;
-  if (cafe.templateId === 'bistro') return <BistroTemplate {...templateProps} />;
+  let templateNode: ReactNode;
+  if (cafe.templateId === 'modern') templateNode = <ModernTemplate {...templateProps} />;
+  else if (cafe.templateId === 'minimal') templateNode = <MinimalTemplate {...templateProps} />;
+  else if (cafe.templateId === 'premium') templateNode = <PremiumTemplate {...templateProps} />;
+  else if (cafe.templateId === 'bistro') templateNode = <BistroTemplate {...templateProps} />;
+  else templateNode = <ClassicTemplate {...templateProps} />;
 
-  return <ClassicTemplate {...templateProps} />;
+  return (
+    <>
+      <div className="print:hidden">{templateNode}</div>
+      <MenuPrintSheet
+        cafe={cafe}
+        categories={categories}
+        products={products}
+        tableNumber={tableNumber}
+      />
+    </>
+  );
 }
