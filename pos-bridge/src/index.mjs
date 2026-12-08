@@ -15,7 +15,7 @@ const ADAPTERS = {
   gmp3,
 };
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const afterUpdate = process.argv.includes('--after-update');
 let bindAttempts = 0;
 const recent = [];
@@ -24,14 +24,15 @@ const pushLog = (entry) => {
   recent.unshift({ at: new Date().toISOString(), ...entry });
   recent.length = Math.min(recent.length, 20);
 };
-const uiUrl = () => `http://127.0.0.1:${config.listenPort}`;
+const uiUrl = () => `http://127.0.0.1:${config.uiPort}`;
+const apiUrl = () => `http://127.0.0.1:${config.listenPort}`;
 
 /** Yönetim arayüzü yalnızca bu bilgisayardan, aynı kaynaktan gelen isteklere açıktır. */
 function isLocalUiRequest(req) {
   const host = String(req.headers.host || '').toLowerCase();
-  const hostOk = host === `127.0.0.1:${config.listenPort}` || host === `localhost:${config.listenPort}`;
+  const hostOk = host === `127.0.0.1:${config.uiPort}` || host === `localhost:${config.uiPort}`;
   const origin = req.headers.origin;
-  const originOk = !origin || origin === `http://127.0.0.1:${config.listenPort}` || origin === `http://localhost:${config.listenPort}`;
+  const originOk = !origin || origin === `http://127.0.0.1:${config.uiPort}` || origin === `http://localhost:${config.uiPort}`;
   return hostOk && originOk;
 }
 
@@ -91,83 +92,117 @@ function resolveAdapter(name) {
   return ADAPTERS[String(name || config.adapter || 'simulator').toLowerCase()] ?? simulator;
 }
 
-const server = http.createServer(async (req, res) => {
-  const origin = req.headers.origin || '';
+function originOf(req) {
+  return req.headers.origin || '';
+}
+
+/** Yönetim arayüzü: ayar sayfası ve kontrol uçları. Köprü durdurulsa da açık kalır. */
+async function handleUi(req, res) {
+  const origin = originOf(req);
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+
+  if (!isLocalUiRequest(req)) {
+    json(res, 403, { ok: false, message: 'Yalnızca bu bilgisayardan erişilebilir' }, origin);
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/') {
+    const html = renderUi();
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(html);
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/status') {
+    json(res, 200, {
+      ok: true,
+      version: VERSION,
+      config: {
+        adapter: config.adapter,
+        deviceHost: config.deviceHost,
+        devicePort: config.devicePort,
+        terminalId: config.terminalId,
+        merchantId: config.merchantId,
+      },
+      autostart: await autostartStatus(),
+      stopped: bridgeStopped,
+      listenPort: config.listenPort,
+      log: recent,
+    }, origin);
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/settings') {
+    try {
+      saveSettings(await readBody(req));
+      json(res, 200, { ok: true }, origin);
+    } catch (error) {
+      json(res, 400, { ok: false, message: error.message }, origin);
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/autostart') {
+    const body = await readBody(req).catch(() => ({}));
+    json(res, 200, { ok: await setAutostart(Boolean(body.enabled)) }, origin);
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/update') {
+    const info = await checkForUpdate(VERSION, { force: url.searchParams.get('force') === '1' });
+    json(res, 200, { ...info, state: getUpdateState() }, origin);
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/update/state') {
+    json(res, 200, { ok: true, version: VERSION, state: getUpdateState() }, origin);
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/update/apply') {
+    json(res, 200, await applyUpdate(VERSION), origin);
+    return;
+  }
+
+  if (req.method === 'POST' && (url.pathname === '/api/stop' || url.pathname === '/api/quit')) {
+    stopBridge();
+    json(res, 200, { ok: true, stopped: true }, origin);
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/start') {
+    const result = await startBridge();
+    json(res, result.ok ? 200 : 500, { ...result, stopped: !result.ok }, origin);
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/probe') {
+    try {
+      const body = await readBody(req);
+      const adapter = resolveAdapter(body.adapter);
+      const result = await adapter.probe({
+        deviceHost: body.deviceHost || config.deviceHost,
+        devicePort: Number(body.devicePort || config.devicePort),
+      });
+      json(res, 200, { ok: true, adapter: adapter.name, ...result }, origin);
+    } catch (error) {
+      json(res, 500, { ok: false, message: error.message }, origin);
+    }
+    return;
+  }
+
+  json(res, 404, { ok: false, message: 'Bilinmeyen uç nokta' }, origin);
+}
+
+/** Panelin çağırdığı köprü uçları. Durdurulunca bu sunucu ve portu tamamen kapanır. */
+async function handleApi(req, res) {
+  const origin = originOf(req);
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204, corsHeaders(origin));
     res.end();
     return;
-  }
-
-  if (url.pathname === '/' || url.pathname.startsWith('/api/')) {
-    if (!isLocalUiRequest(req)) {
-      json(res, 403, { ok: false, message: 'Yalnızca bu bilgisayardan erişilebilir' }, origin);
-      return;
-    }
-    if (req.method === 'GET' && url.pathname === '/') {
-      const html = renderUi();
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-      res.end(html);
-      return;
-    }
-    if (req.method === 'GET' && url.pathname === '/api/status') {
-      json(res, 200, {
-        ok: true,
-        version: VERSION,
-        config: {
-          adapter: config.adapter,
-          deviceHost: config.deviceHost,
-          devicePort: config.devicePort,
-          terminalId: config.terminalId,
-          merchantId: config.merchantId,
-        },
-        autostart: await autostartStatus(),
-        stopped: bridgeStopped,
-        log: recent,
-      }, origin);
-      return;
-    }
-    if (req.method === 'POST' && url.pathname === '/api/settings') {
-      try {
-        saveSettings(await readBody(req));
-        json(res, 200, { ok: true }, origin);
-      } catch (error) {
-        json(res, 400, { ok: false, message: error.message }, origin);
-      }
-      return;
-    }
-    if (req.method === 'POST' && url.pathname === '/api/autostart') {
-      const body = await readBody(req).catch(() => ({}));
-      json(res, 200, { ok: await setAutostart(Boolean(body.enabled)) }, origin);
-      return;
-    }
-    if (req.method === 'GET' && url.pathname === '/api/update') {
-      const info = await checkForUpdate(VERSION, { force: url.searchParams.get('force') === '1' });
-      json(res, 200, { ...info, state: getUpdateState() }, origin);
-      return;
-    }
-    if (req.method === 'GET' && url.pathname === '/api/update/state') {
-      json(res, 200, { ok: true, version: VERSION, state: getUpdateState() }, origin);
-      return;
-    }
-    if (req.method === 'POST' && url.pathname === '/api/update/apply') {
-      json(res, 200, await applyUpdate(VERSION), origin);
-      return;
-    }
-    if (req.method === 'POST' && (url.pathname === '/api/stop' || url.pathname === '/api/quit')) {
-      bridgeStopped = true;
-      console.log('[bridge] durduruldu');
-      json(res, 200, { ok: true, stopped: true }, origin);
-      return;
-    }
-    if (req.method === 'POST' && url.pathname === '/api/start') {
-      bridgeStopped = false;
-      console.log('[bridge] baslatildi');
-      json(res, 200, { ok: true, stopped: false }, origin);
-      return;
-    }
   }
 
   if (req.method === 'GET' && url.pathname === '/health') {
@@ -204,27 +239,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (req.method === 'POST' && url.pathname === '/probe') {
-    try {
-      const body = await readBody(req);
-      const adapter = resolveAdapter(body.adapter);
-      const result = await adapter.probe({
-        deviceHost: body.deviceHost || config.deviceHost,
-        devicePort: Number(body.devicePort || config.devicePort),
-      });
-      json(res, 200, { ok: true, adapter: adapter.name, ...result }, origin);
-    } catch (error) {
-      json(res, 500, { ok: false, message: error.message }, origin);
-    }
-    return;
-  }
-
   if (req.method === 'POST' && url.pathname === '/pay') {
-    if (bridgeStopped) {
-      json(res, 503, { ok: false, message: 'Köprü durduruldu. Yönetim sayfasından başlatın.' }, origin);
-      return;
-    }
-
     let body;
     try {
       body = await readBody(req);
@@ -269,9 +284,62 @@ const server = http.createServer(async (req, res) => {
   }
 
   json(res, 404, { ok: false, message: 'Bilinmeyen uç nokta' }, origin);
-});
+}
 
-server.on('error', (error) => {
+const uiServer = http.createServer(handleUi);
+const apiServer = http.createServer(handleApi);
+
+/** Köprüyü kapatır: panel portu kapanır, panelden gelen istekler bağlantı hatası alır. */
+function stopBridge() {
+  bridgeStopped = true;
+  if (!apiServer.listening) return;
+  apiServer.close();
+  if (typeof apiServer.closeAllConnections === 'function') apiServer.closeAllConnections();
+  console.log('[bridge] durduruldu, port kapatıldı');
+}
+
+/** Köprüyü yeniden açar ve portun gerçekten dinlediğini doğrular. */
+function startBridge() {
+  if (apiServer.listening) {
+    bridgeStopped = false;
+    return Promise.resolve({ ok: true });
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      apiServer.off('listening', onListeningOnce);
+      apiServer.off('error', onErrorOnce);
+      resolve(value);
+    };
+    const onListeningOnce = () => {
+      bridgeStopped = false;
+      console.log('[bridge] başlatıldı, port dinleniyor');
+      finish({ ok: true });
+    };
+    const onErrorOnce = (error) => {
+      bridgeStopped = true;
+      const message =
+        error.code === 'EADDRINUSE'
+          ? `Köprü portu (${config.listenPort}) başka bir uygulama tarafından kullanılıyor.`
+          : error.message;
+      finish({ ok: false, message });
+    };
+    const timer = setTimeout(() => {
+      bridgeStopped = true;
+      finish({ ok: false, message: 'Köprü portu açılamadı.' });
+    }, 5000);
+
+    apiServer.once('listening', onListeningOnce);
+    apiServer.once('error', onErrorOnce);
+    apiServer.listen(config.listenPort, config.listenHost);
+  });
+}
+
+function onUiServerError(error) {
   if (error.code === 'EADDRINUSE' && afterUpdate && bindAttempts < 40) {
     // Güncelleme sonrası: eski sürümün kapanmasını bekle.
     bindAttempts += 1;
@@ -279,21 +347,30 @@ server.on('error', (error) => {
     return;
   }
   if (error.code === 'EADDRINUSE') {
-    // Köprü zaten çalışıyor: yeni bir kopya açmak yerine yönetim sayfasını göster.
+    // Uygulama zaten çalışıyor: yeni bir kopya açmak yerine ayar sayfasını göster.
     console.log('QRders POS köprüsü zaten çalışıyor.');
     if (!process.argv.includes('--background')) openBrowser(uiUrl());
     setTimeout(() => process.exit(0), 300);
     return;
   }
-  console.error('Köprü başlatılamadı:', error.message);
+  console.error('Ayar sayfası başlatılamadı:', error.message);
   process.exit(1);
+}
+
+uiServer.on('error', onUiServerError);
+apiServer.on('error', (error) => {
+  console.error('[bridge] port hatası:', error.message);
 });
 
 const onListening = async () => {
+  const started = await startBridge();
+  if (!started.ok) console.error('Köprü başlatılamadı:', started.message);
+
   console.log('QRders POS köprüsü çalışıyor');
-  console.log(`  Adres   : ${uiUrl()}`);
-  console.log(`  Adaptör : ${config.adapter}`);
-  console.log(`  Cihaz   : ${config.deviceHost}:${config.devicePort}`);
+  console.log(`  Ayar sayfası : ${uiUrl()}`);
+  console.log(`  Panel adresi : ${apiUrl()}`);
+  console.log(`  Adaptör      : ${config.adapter}`);
+  console.log(`  Cihaz        : ${config.deviceHost}:${config.devicePort}`);
 
   if (!isCompiled) return;
   cleanupOldBinary();
@@ -306,9 +383,9 @@ const onListening = async () => {
   }
 };
 
-server.once('listening', onListening);
+uiServer.once('listening', onListening);
 
 function start() {
-  server.listen(config.listenPort, config.listenHost);
+  uiServer.listen(config.uiPort, config.listenHost);
 }
 start();

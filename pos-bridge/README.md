@@ -5,6 +5,13 @@ Panel (`https://qrders.com.tr`) ile işletmenin yerel ağındaki POS cihazı ara
 güvenli sayfadan yerel `http://192.168.x.x` adresine istek atmayı engeller);
 bu servis `http://127.0.0.1:4777` üzerinde dinler ve cihazın protokolüne çevirir.
 
+Köprü iki yerel port kullanır:
+
+| Port | Ne için |
+| --- | --- |
+| `127.0.0.1:4777` | Panelin ödeme gönderdiği adres. Köprü durdurulunca bu port kapanır. |
+| `127.0.0.1:4778` | Ayar sayfası. Köprü durdurulsa da açık kalır, buradan yeniden başlatılır. |
+
 ## Nerede çalıştırılır?
 
 Köprü, qrders sunucusunda değil **işletmenin kendi bilgisayarında** çalışır.
@@ -21,13 +28,13 @@ işletme kendi bilgisayarında bir kez kurar. Sunucu tarafında ek kurulum gerek
 GitHub Releases sayfasından işletim sisteminize uygun tek dosyayı indirin
 (`qrders-pos-bridge-windows-x64.exe`, `-macos-arm64`, `-macos-x64`, `-linux-x64`).
 Node.js kurulumu gerekmez. Dosyaya çift tıklayın: köprü arka planda başlar, tarayıcıda ayar sayfası
-(`http://127.0.0.1:4777`) açılır. Cihaz IP'si, terminal no vb. bu sayfadan girilir.
+(`http://127.0.0.1:4778`) açılır. Cihaz IP'si, terminal no vb. bu sayfadan girilir.
 
 - Pencere açık tutmak gerekmez; konsol penceresi yoktur.
 - İlk açılışta bilgisayarla birlikte otomatik başlama açılır (sayfadan kapatılabilir).
 - Ayar sayfasını kapatmak köprüyü durdurmaz. Durdurmak için sayfadaki
-  "Köprüyü durdur" düğmesini kullanın; durdurunca aynı yerde "Köprüyü başlat"
-  düğmesi çıkar ve köprüyü yeniden açarsınız.
+  "Köprüyü durdur" düğmesini kullanın: panel portu kapanır, panel POS cihazına
+  ulaşamaz. Aynı yerde çıkan "Köprüyü başlat" düğmesi portu yeniden açar.
 - Uygulamaya tekrar çift tıklamak yeni kopya açmaz, ayar sayfasını gösterir.
 
 Bu dosyalar `pos-bridge-v*` etiketi atıldığında GitHub Actions ile otomatik üretilir.
@@ -70,9 +77,10 @@ Ekran çıktısı:
 
 ```
 QRders POS köprüsü çalışıyor
-  Adres   : http://127.0.0.1:4777
-  Adaptör : simulator
-  Cihaz   : 192.168.1.50:8080
+  Ayar sayfası : http://127.0.0.1:4778
+  Panel adresi : http://127.0.0.1:4777
+  Adaptör      : simulator
+  Cihaz        : 192.168.1.50:8080
 ```
 
 Simülatör modunda fiziksel cihaz gerekmez; panelden gönderilen tutar 2 saniye
@@ -83,22 +91,32 @@ sonra onaylı döner. Gerçek cihaza geçmek için `bridge.config.json` içindek
 
 | Alan | Açıklama |
 | --- | --- |
-| `listenHost` / `listenPort` | Köprünün dinlediği adres. Varsayılan `127.0.0.1:4777`. |
+| `listenHost` | Köprünün ve ayar sayfasının dinlediği adres. Varsayılan `127.0.0.1`. |
+| `listenPort` | Panelin ödeme gönderdiği port. Varsayılan `4777`. |
+| `uiPort` | Ayar sayfasının portu. Varsayılan `4778`. |
 | `adapter` | `simulator`, `pax`, `ingenico`, `gmp3` |
 | `deviceHost` / `devicePort` | POS cihazının ağ adresi ve ECR portu |
 | `terminalId` | Bankanın verdiği terminal numarası |
 | `merchantId` | Üye iş yeri numarası |
 | `timeoutMs` | Cihaz yanıtı için üst sınır |
 
-Ortam değişkenleriyle de verilebilir: `POS_LISTEN_PORT`, `POS_ADAPTER`,
-`POS_DEVICE_HOST`, `POS_DEVICE_PORT`, `POS_TERMINAL_ID`, `POS_MERCHANT_ID`.
+Ortam değişkenleriyle de verilebilir: `POS_LISTEN_PORT`, `POS_UI_PORT`,
+`POS_ADAPTER`, `POS_DEVICE_HOST`, `POS_DEVICE_PORT`, `POS_TERMINAL_ID`,
+`POS_MERCHANT_ID`.
 
 ## Uç noktalar
 
+Panel portu (`4777`):
+
 - `GET /health` — köprü durumu ve aktif adaptör
 - `GET /config` — aktif ayarlar
-- `POST /probe` — cihaz portuna erişim testi
 - `POST /pay` — ödeme gönderimi
+
+Ayar sayfası portu (`4778`):
+
+- `GET /` — ayar sayfası
+- `POST /probe` — cihaz portuna erişim testi
+- `POST /api/stop`, `POST /api/start` — köprüyü kapatma ve açma
 
 ```bash
 curl -s http://127.0.0.1:4777/health

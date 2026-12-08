@@ -9,6 +9,8 @@ const DEFAULTS = {
   /** Köprünün dinlediği adres. Tarayıcıdan erişileceği için loopback yeterli. */
   listenHost: '127.0.0.1',
   listenPort: 4777,
+  /** Ayar sayfasının dinlediği port. Panel bu adrese değil listenPort'a bağlanır. */
+  uiPort: 4778,
   /** simulator | pax | ingenico | gmp3 */
   adapter: 'simulator',
   /** POS cihazının ağ adresi (adaptör simulator değilse zorunlu). */
@@ -50,6 +52,7 @@ function fromEnv() {
   const map = {
     listenHost: env.POS_LISTEN_HOST,
     listenPort: env.POS_LISTEN_PORT ? Number(env.POS_LISTEN_PORT) : undefined,
+    uiPort: env.POS_UI_PORT ? Number(env.POS_UI_PORT) : undefined,
     adapter: env.POS_ADAPTER,
     deviceHost: env.POS_DEVICE_HOST,
     devicePort: env.POS_DEVICE_PORT ? Number(env.POS_DEVICE_PORT) : undefined,

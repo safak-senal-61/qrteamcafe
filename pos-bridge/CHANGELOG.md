@@ -1,3 +1,9 @@
+## 1.4.0
+- "Köprüyü durdur" artık köprüyü gerçekten kapatıyor: panelin kullandığı port kapanır, panelden gelen ödemeler bağlantı hatası alır ve Bağlantıyı Test Et başarısız olur.
+- Ayar sayfası ayrı portta (127.0.0.1:4778) çalışmaya devam eder; "Köprüyü başlat" düğmesi portu yeniden açar ve açıldığını doğrular.
+- Panelin bağlandığı adres değişmedi: 127.0.0.1:4777.
+- Yeni ayar: `uiPort` (varsayılan 4778).
+
 ## 1.3.0
 - "Köprüyü durdur" düğmesi artık köprüyü kapatıyor ve aynı sayfada durum "Durduruldu" olarak görünüyor; yerine "Köprüyü başlat" düğmesi geliyor.
 - Durdurulmuşken panelden gelen ödeme istekleri, ne yapılacağını söyleyen bir hata mesajıyla reddediliyor.

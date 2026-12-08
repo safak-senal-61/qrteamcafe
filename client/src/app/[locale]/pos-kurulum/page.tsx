@@ -97,7 +97,7 @@ const steps: Step[] = [
       'Hangi bilgisayar: POS cihazıyla aynı ağa bağlı kasa veya yönetim bilgisayarı.',
       'GitHub Releases sayfasından işletim sisteminize uygun dosyayı indirin (Windows için qrders-pos-bridge-windows-x64.exe). Node.js gerekmez.',
       'Dosyaya çift tıklayın. Köprü arka planda çalışır, pencere açık tutmanız gerekmez; bilgisayar açıldığında kendiliğinden başlar.',
-      'Açılan ayar sayfasında (127.0.0.1:4777) cihaz türünü, IP adresini, portu ve terminal numarasını girip Kaydet deyin.',
+      'Açılan ayar sayfasında (127.0.0.1:4778) cihaz türünü, IP adresini, portu ve terminal numarasını girip Kaydet deyin.',
       'Köprüyü kapatmak için ayar sayfasındaki Köprüyü durdur düğmesini kullanın; sayfayı kapatmak köprüyü durdurmaz.',
     ],
   },

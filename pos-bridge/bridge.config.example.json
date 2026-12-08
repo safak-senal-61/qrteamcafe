@@ -1,6 +1,7 @@
 {
   "listenHost": "127.0.0.1",
   "listenPort": 4777,
+  "uiPort": 4778,
   "adapter": "simulator",
   "deviceHost": "192.168.1.50",
   "devicePort": 8080,
