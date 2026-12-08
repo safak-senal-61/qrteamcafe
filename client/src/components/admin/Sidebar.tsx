@@ -16,6 +16,7 @@ import {
   LayoutTemplate,
   Users,
   CreditCard,
+  Mail,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ReportIssueDialog } from './ReportIssueDialog';
@@ -79,6 +80,11 @@ const menuItems = [
     title: 'POS Cihazı',
     href: '/admin/pos',
     icon: CreditCard,
+  },
+  {
+    title: 'Cafe Maili',
+    href: '/admin/email',
+    icon: Mail,
   },
   {
     title: 'Ayarlar',

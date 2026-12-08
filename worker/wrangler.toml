@@ -16,5 +16,6 @@ new_sqlite_classes = ["RealtimeHub"]
 
 # Sırlar (wrangler secret put ile eklenir):
 #   DATABASE_URL, JWT_SECRET, REALTIME_SECRET
+#   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ZONE_ID, CLOUDFLARE_ACCOUNT_ID (Cafe Maili)
 # Değişkenler:
-#   CORS_ORIGINS
+#   CORS_ORIGINS, EMAIL_DOMAIN

@@ -12,6 +12,7 @@ import waiterRoutes from './routes/waiter';
 import reviewRoutes from './routes/reviews';
 import catalogRoutes from './routes/catalog';
 import customerRoutes from './routes/customers';
+import emailRoutes from './routes/email';
 import { HttpError, type AppEnv } from './env';
 
 export { RealtimeHub } from './realtime';
@@ -101,6 +102,8 @@ app.route('/', waiterRoutes);
 app.route('/', reviewRoutes);
 app.route('/', catalogRoutes);
 app.route('/', customerRoutes);
+app.route('/', emailRoutes);
+app.route('/api', emailRoutes);
 
 app.notFound((c) => c.json({ message: 'Endpoint bulunamadı', path: c.req.path }, 404));
 
