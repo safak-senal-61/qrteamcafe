@@ -58,6 +58,11 @@ export const getMediaUrl = (url?: string | null): string => {
     return 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?q=80&w=500&auto=format&fit=crop';
   }
 
+  // Site içindeki statik görseller (public klasörü) API adresine çevrilmemeli
+  if (/^\/(demo|images|gallery|logo|panel|personel|og)\//.test(url)) {
+    return url;
+  }
+
   // Fix: Handle double URL prefix (e.g. http://localhost:3001https://...) caused by DB data corruption
   if (url.includes('http') && url.lastIndexOf('http') > 0) {
     const lastHttpIndex = url.lastIndexOf('http');
