@@ -99,7 +99,6 @@ const steps: Step[] = [
       'Dosyaya çift tıklayın. Köprü arka planda çalışır, pencere açık tutmanız gerekmez; bilgisayar açıldığında kendiliğinden başlar.',
       'Açılan ayar sayfasında (127.0.0.1:4777) cihaz türünü, IP adresini, portu ve terminal numarasını girip Kaydet deyin.',
       'Köprüyü kapatmak için ayar sayfasındaki Köprüyü durdur düğmesini kullanın; sayfayı kapatmak köprüyü durdurmaz.',
-      'Bilgisayar her açıldığında çalışması için Görev Zamanlayıcı (Windows) veya launchd (macOS) ile otomatik başlatın.',
     ],
   },
   {
