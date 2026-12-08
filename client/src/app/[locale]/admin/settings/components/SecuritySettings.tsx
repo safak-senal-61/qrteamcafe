@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { toast } from 'sonner';
-import { Shield, KeyRound, Loader2, Smartphone, Laptop, Trash2 } from 'lucide-react';
+import { Shield, KeyRound, Loader2, Smartphone, Laptop, Trash2, Copy } from 'lucide-react';
 import { API_URL, getMediaUrl } from '@/lib/api';
 import {
   Dialog,
@@ -45,6 +45,8 @@ export default function SecuritySettings() {
   const [is2FAEnabled, setIs2FAEnabled] = useState(false);
   const [qrCodeUrl, setQrCodeUrl] = useState('');
   const [otpauthUrl, setOtpauthUrl] = useState('');
+  const [manualSecret, setManualSecret] = useState('');
+  const [manualName, setManualName] = useState('');
   const [twoFactorCode, setTwoFactorCode] = useState('');
   const [is2FAModalOpen, setIs2FAModalOpen] = useState(false);
   const [is2FALoading, setIs2FALoading] = useState(false);
@@ -131,6 +133,16 @@ export default function SecuritySettings() {
         const data = await res.json();
         setQrCodeUrl(data.qrCodeUrl);
         setOtpauthUrl(data.otpauthUrl);
+        let secret: string = data.secret || '';
+        let name = 'QR Team Cafe';
+        try {
+          const u = new URL(data.otpauthUrl);
+          secret = secret || u.searchParams.get('secret') || '';
+          const label = decodeURIComponent(u.pathname.replace(/^\/+/, ''));
+          name = label || u.searchParams.get('issuer') || name;
+        } catch {}
+        setManualSecret(secret);
+        setManualName(name);
         setIs2FAModalOpen(true);
       } else {
         toast.error('2FA oluşturulamadı.');
@@ -139,6 +151,15 @@ export default function SecuritySettings() {
       toast.error('Bir hata oluştu.');
     } finally {
       setIs2FALoading(false);
+    }
+  };
+
+  const copyText = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success('Kopyalandı.');
+    } catch {
+      toast.error('Kopyalanamadı.');
     }
   };
 
@@ -379,8 +400,8 @@ export default function SecuritySettings() {
           <p className="text-xs text-muted-foreground">
             En az 8 karakter; 1 büyük harf, 1 küçük harf ve 1 rakam veya özel karakter içermelidir.
           </p>
-          <div className="flex justify-end pt-4">
-            <Button onClick={handlePasswordChange} disabled={loading}>
+          <div className="flex sm:justify-end pt-4">
+            <Button className="w-full sm:w-auto" onClick={handlePasswordChange} disabled={loading}>
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Şifreyi Güncelle
             </Button>
@@ -399,9 +420,9 @@ export default function SecuritySettings() {
             </CardDescription>
         </CardHeader>
         <CardContent>
-            <div className="flex items-center justify-between p-4 border rounded-lg bg-secondary/5">
-                <div className="flex items-center gap-4">
-                    <div className="p-2 bg-primary/10 rounded-full">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 p-4 border rounded-lg bg-secondary/5">
+                <div className="flex items-center gap-4 min-w-0">
+                    <div className="p-2 bg-primary/10 rounded-full shrink-0">
                         <Smartphone className="h-6 w-6 text-primary" />
                     </div>
                     <div>
@@ -411,7 +432,7 @@ export default function SecuritySettings() {
                         </p>
                     </div>
                 </div>
-                <div>
+                <div className="w-full sm:w-auto [&>button]:w-full sm:[&>button]:w-auto">
                     {is2FAEnabled ? (
                         <Button variant="destructive" onClick={handleDisable2FA} disabled={is2FALoading}>
                             {is2FALoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Devre Dışı Bırak'}
@@ -423,11 +444,11 @@ export default function SecuritySettings() {
                                     {is2FALoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Etkinleştir'}
                                 </Button>
                             </DialogTrigger>
-                            <DialogContent>
+                            <DialogContent className="max-h-[90vh] overflow-y-auto w-[calc(100%-1.5rem)] max-w-md">
                                 <DialogHeader>
                                     <DialogTitle>2FA Kurulumu</DialogTitle>
                                     <DialogDescription>
-                                        Aşağıdaki QR kodu Google Authenticator uygulamanızla taratın ve üretilen kodu girin.
+                                        Aşağıdaki QR kodu Google Authenticator uygulamanızla taratın ya da aşağıdaki bilgileri uygulamaya elle girin, ardından üretilen kodu yazın.
                                     </DialogDescription>
                                 </DialogHeader>
                                 <div className="flex flex-col items-center justify-center py-4 space-y-4">
@@ -451,6 +472,30 @@ export default function SecuritySettings() {
                                             />
                                         </div>
                                     )}
+                                    {manualSecret && (
+                                        <div className="w-full space-y-3 rounded-lg border p-3 bg-secondary/5">
+                                            <p className="text-xs font-medium text-muted-foreground">QR kod okutamıyor musunuz? Elle ekleyin:</p>
+                                            <div className="space-y-1">
+                                                <Label className="text-xs">Hesap adı</Label>
+                                                <div className="flex gap-2">
+                                                    <Input readOnly value={manualName} className="min-w-0 text-sm" />
+                                                    <Button type="button" variant="outline" size="icon" className="shrink-0" onClick={() => copyText(manualName)} aria-label="Adı kopyala">
+                                                        <Copy className="h-4 w-4" />
+                                                    </Button>
+                                                </div>
+                                            </div>
+                                            <div className="space-y-1">
+                                                <Label className="text-xs">Gizli anahtar (Secret)</Label>
+                                                <div className="flex gap-2">
+                                                    <Input readOnly value={manualSecret} className="min-w-0 font-mono text-sm tracking-wider" />
+                                                    <Button type="button" variant="outline" size="icon" className="shrink-0" onClick={() => copyText(manualSecret)} aria-label="Anahtarı kopyala">
+                                                        <Copy className="h-4 w-4" />
+                                                    </Button>
+                                                </div>
+                                                <p className="text-[11px] text-muted-foreground">Anahtar türü: Zaman tabanlı (TOTP)</p>
+                                            </div>
+                                        </div>
+                                    )}
                                     <div className="w-full max-w-xs space-y-2">
                                         <Label>Doğrulama Kodu</Label>
                                         <Input 
@@ -463,7 +508,7 @@ export default function SecuritySettings() {
                                     </div>
                                 </div>
                                 <DialogFooter>
-                                    <Button onClick={handleEnable2FA} disabled={is2FALoading || twoFactorCode.length !== 6}>
+                                    <Button className="w-full sm:w-auto" onClick={handleEnable2FA} disabled={is2FALoading || twoFactorCode.length !== 6}>
                                         {is2FALoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                                         Doğrula ve Etkinleştir
                                     </Button>
@@ -494,17 +539,17 @@ export default function SecuritySettings() {
             ) : (
                 <div className="space-y-4">
                     {sessions.map((session) => (
-                        <div key={session.id} className="flex items-center justify-between p-4 border rounded-lg">
-                            <div className="flex items-center gap-4">
-                                <div className="p-2 bg-secondary rounded-full">
+                        <div key={session.id} className="flex items-center justify-between gap-3 p-3 sm:p-4 border rounded-lg">
+                            <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                                <div className="p-2 bg-secondary rounded-full shrink-0">
                                     {session.device?.toLowerCase().includes('mobile') ? (
                                         <Smartphone className="h-5 w-5 text-muted-foreground" />
                                     ) : (
                                         <Laptop className="h-5 w-5 text-muted-foreground" />
                                     )}
                                 </div>
-                                <div>
-                                    <h4 className="font-medium text-sm flex items-center gap-2">
+                                <div className="min-w-0">
+                                    <h4 className="font-medium text-sm flex flex-wrap items-center gap-2 break-words">
                                         {session.device || 'Bilinmeyen Cihaz'}
                                         {session.current && (
                                             <span className="rounded bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
@@ -512,7 +557,7 @@ export default function SecuritySettings() {
                                             </span>
                                         )}
                                     </h4>
-                                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground break-all">
                                         <span>IP: {session.ip}</span>
                                         <span>•</span>
                                         <span>Son görülme: {new Date(session.lastActive).toLocaleString('tr-TR')}</span>
@@ -523,7 +568,7 @@ export default function SecuritySettings() {
                                 <Button 
                                     variant="ghost" 
                                     size="icon" 
-                                    className="text-destructive hover:text-destructive/90 hover:bg-destructive/10"
+                                    className="shrink-0 text-destructive hover:text-destructive/90 hover:bg-destructive/10"
                                     onClick={() => handleTerminateSession(session.id)}
                                 >
                                     <Trash2 className="h-4 w-4" />
@@ -539,8 +584,8 @@ export default function SecuritySettings() {
                     )}
 
                     {sessions.length > 1 && (
-                        <div className="flex justify-end pt-4 border-t">
-                            <Button variant="destructive" size="sm" onClick={handleTerminateAllOther}>
+                        <div className="flex sm:justify-end pt-4 border-t">
+                            <Button variant="destructive" size="sm" className="w-full sm:w-auto whitespace-normal h-auto py-2" onClick={handleTerminateAllOther}>
                                 <Trash2 className="mr-2 h-4 w-4" />
                                 Diğer Tüm Oturumları Kapat
                             </Button>

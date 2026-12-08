@@ -460,7 +460,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto pb-20 md:pb-10 px-4 md:px-0 animate-in fade-in duration-500">
+    <div className="space-y-6 w-full min-w-0 max-w-5xl mx-auto pb-20 md:pb-10 px-4 md:px-0 animate-in fade-in duration-500">
       <div className="flex flex-col gap-2">
         <h2 className="text-2xl md:text-3xl font-bold tracking-tight">İşletme Ayarları</h2>
         <p className="text-sm md:text-base text-muted-foreground">
@@ -758,7 +758,7 @@ export default function SettingsPage() {
                 <CardDescription>Hizmet detayları ve servis ayarları.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
-                <div className="flex items-center justify-between border p-4 rounded-lg bg-secondary/10">
+                <div className="flex items-center justify-between gap-3 border p-4 rounded-lg bg-secondary/10">
                   <div className="space-y-0.5">
                     <Label className="text-base flex items-center gap-2"><Power className="w-4 h-4 text-red-500" /> Bakım Modu</Label>
                     <p className="text-sm text-muted-foreground">
@@ -828,7 +828,7 @@ export default function SettingsPage() {
                     </div>
                 </div>
 
-                <div className="flex items-center justify-between border p-3 rounded-lg mt-4">
+                <div className="flex items-center justify-between gap-3 border p-3 rounded-lg mt-4">
                   <div className="space-y-0.5">
                     <Label className="text-base">Ürün Değerlendirmeleri</Label>
                     <p className="text-sm text-muted-foreground">Müşteriler ürünleri puanlayabilir.</p>
@@ -839,7 +839,7 @@ export default function SettingsPage() {
                   />
                 </div>
 
-                <div className="flex items-center justify-between border p-3 rounded-lg mt-4">
+                <div className="flex items-center justify-between gap-3 border p-3 rounded-lg mt-4">
                   <div className="space-y-0.5">
                     <Label className="text-base">Otomatik Yorum Onayı</Label>
                     <p className="text-sm text-muted-foreground">Müşteri yorumları kontrol edilmeden otomatik yayınlansın.</p>
