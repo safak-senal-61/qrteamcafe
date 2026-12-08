@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { getSql } from '../db';
 import { requireAuth, requireCafeAdmin } from '../auth';
 import { HttpError, type AppEnv } from '../env';
+import { sendEmail, welcomeEmailHtml } from '../email';
 import {
   cloudflareConfig,
   createRule,
@@ -138,6 +139,7 @@ async function ensureEmailSchema(sql: any) {
       created_at timestamptz not null default now(),
       updated_at timestamptz not null default now()
     )`,
+    sql`alter table cafe_emails add column if not exists welcome_sent_at timestamptz`,
     sql`create unique index if not exists cafe_emails_username_key on cafe_emails (lower(username))`,
     sql`create unique index if not exists cafe_emails_email_key on cafe_emails (lower(email))`,
     sql`create unique index if not exists cafe_emails_owner_key on cafe_emails (owner_id)`,
@@ -216,6 +218,35 @@ async function loadOwnedAddress(sql: any, id: string, ownerId: string): Promise<
   const rows = (await sql`select * from cafe_emails where id = ${id} and owner_id = ${ownerId} limit 1`) as Row[];
   if (!rows.length) throw new HttpError(404, 'E-posta adresi bulunamadı.');
   return rows[0];
+}
+
+/**
+ * Yönlendirme ilk kez aktifleştiğinde hedef adrese markalı karşılama e-postası
+ * gönderir. Cloudflare'in doğrulama e-postasının yerini almaz, ondan sonra gelir.
+ * Gönderim başarısız olsa da asıl işlem geri alınmaz.
+ */
+async function sendWelcomeIfNeeded(c: any, row: Row): Promise<void> {
+  if (!row?.destination || row.welcome_sent_at) return;
+  const env = c.env;
+  if (!env.ONESIGNAL_APP_ID || !env.ONESIGNAL_REST_API_KEY) return;
+
+  const task = (async () => {
+    await sendEmail(env, {
+      to: row.destination,
+      subject: `${row.email} adresiniz kullanıma hazır`,
+      html: welcomeEmailHtml(row.email, row.destination),
+    });
+    const sql = getSql(env);
+    await sql`update cafe_emails set welcome_sent_at = now() where id = ${row.id}`;
+  })().catch((error) =>
+    console.error('Cafe maili karşılama e-postası gönderilemedi', String(error)),
+  );
+
+  try {
+    c.executionCtx.waitUntil(task);
+  } catch {
+    await task;
+  }
 }
 
 function requireAdmin(c: any) {
@@ -352,6 +383,7 @@ email.post('/email/forwarding', requireAuth, requireCafeAdmin, async (c) => {
   const updated = (await sql`
     update cafe_emails
     set destination = ${destination},
+        welcome_sent_at = case when destination is distinct from ${destination} then null else welcome_sent_at end,
         cf_destination_id = ${cfDestination.tag},
         cf_rule_id = ${ruleId},
         verification_status = ${verified ? 'VERIFIED' : 'PENDING'},
@@ -362,6 +394,7 @@ email.post('/email/forwarding', requireAuth, requireCafeAdmin, async (c) => {
   `) as Row[];
 
   await audit(sql, c, auth.sub, 'destination', row.email, verified ? 'verified' : 'verification-sent');
+  if (verified) await sendWelcomeIfNeeded(c, updated[0]);
   return c.json({
     address: mapAddress(updated[0]),
     verificationSent: !verified,
@@ -423,6 +456,7 @@ email.patch('/email/forwarding', requireAuth, requireCafeAdmin, async (c) => {
     `) as Row[];
 
     await audit(sql, c, auth.sub, action, row.email, status);
+    if (status === 'ACTIVE') await sendWelcomeIfNeeded(c, updated[0]);
     return c.json({
       address: mapAddress(updated[0]),
       verified,
@@ -456,6 +490,7 @@ email.patch('/email/forwarding', requireAuth, requireCafeAdmin, async (c) => {
     const updated = (await sql`
       update cafe_emails
       set destination = ${destination},
+          welcome_sent_at = case when destination is distinct from ${destination} then null else welcome_sent_at end,
           cf_destination_id = ${cfDestination.tag},
           cf_rule_id = ${ruleId},
           verification_status = ${verified ? 'VERIFIED' : 'PENDING'},
@@ -466,6 +501,7 @@ email.patch('/email/forwarding', requireAuth, requireCafeAdmin, async (c) => {
     `) as Row[];
 
     await audit(sql, c, auth.sub, 'change', row.email, verified ? 'verified' : 'verification-sent');
+    if (verified) await sendWelcomeIfNeeded(c, updated[0]);
     return c.json({
       address: mapAddress(updated[0]),
       verified,

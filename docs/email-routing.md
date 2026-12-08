@@ -30,6 +30,15 @@ Panelden yapılan işlemler worker üzerinden Cloudflare API'sine gider:
 | Kural silme | `DELETE /zones/{zone_id}/email/routing/rules/{tag}` |
 | Ayar okuma | `GET /zones/{zone_id}/email/routing` |
 
+### Karşılama e-postası
+
+Cloudflare'in hedef adres doğrulama e-postası Cloudflare'den gider ve değiştirilemez. Yönlendirme
+ilk kez **aktif** olduğunda worker, hedef adrese OneSignal üzerinden `support@qrders.com.tr`
+gönderenli markalı bir "Adresiniz hazır" e-postası yollar (`sendWelcomeIfNeeded`,
+`welcomeEmailHtml`). Bu e-posta bir kez gönderilir; kayıt `cafe_emails.welcome_sent_at` alanında
+tutulur ve hedef adres değişirse sıfırlanır. Gönderim başarısız olursa yönlendirme işlemi bozulmaz,
+yalnızca loglanır.
+
 Worker, Cloudflare'dan gelen yanıtı doğrular (`success === true`, `tag` alanı zorunlu). Hata
 ayrıntıları yalnızca sunucu loglarına yazılır; kullanıcıya sade Türkçe mesaj döner. 429 yanıtı
 kullanıcıya "çok fazla istek" olarak iletilir, 401/403 yapılandırma hatası sayılır.
