@@ -284,7 +284,16 @@ customers.get('/orders/my-orders', requireAuth, async (c) => {
         'id', oi.id, 'orderId', oi.order_id, 'productId', oi.product_id, 'quantity', oi.quantity,
         'unitPrice', oi.unit_price, 'totalPrice', oi.total_price, 'note', oi.note,
         'product', json_build_object('id', p.id, 'name', p.name, 'imageUrl', p.image_url, 'price', p.price)
-      )) filter (where oi.id is not null), '[]') as items
+      )) filter (where oi.id is not null), '[]') as items,
+      coalesce((
+        select json_agg(json_build_object(
+          'id', rv.id, 'productId', rv.product_id, 'rating', rv.rating, 'comment', rv.comment
+        ))
+        from reviews rv
+        where rv.order_id = o.id
+           or (rv.order_id is null and rv.customer_id = o.customer_id
+               and rv.product_id in (select oi2.product_id from order_items oi2 where oi2.order_id = o.id))
+      ), '[]') as reviews
     from orders o
     left join order_items oi on oi.order_id = o.id
     left join products p on p.id = oi.product_id

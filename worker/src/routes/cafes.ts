@@ -39,12 +39,74 @@ const COLUMN_BY_FIELD: Record<string, string> = {
   isSoundEnabled: 'is_sound_enabled',
   templateId: 'template_id',
   themeConfig: 'theme_config',
+  posEnabled: 'pos_enabled',
+  posProvider: 'pos_provider',
+  posTerminalId: 'pos_terminal_id',
+  posIpAddress: 'pos_ip_address',
+  posPort: 'pos_port',
+  posMerchantId: 'pos_merchant_id',
+  posApiKey: 'pos_api_key',
+  posPaymentPath: 'pos_payment_path',
 };
+
+let posColumnsReady = false;
+/** POS entegrasyon kolonları eski şemada yok; ilk kullanımda güvenle eklenir. */
+async function ensurePosColumns(sql: any) {
+  if (posColumnsReady) return;
+  await sql`alter table cafes add column if not exists pos_enabled boolean default false`;
+  await sql`alter table cafes add column if not exists pos_provider text`;
+  await sql`alter table cafes add column if not exists pos_terminal_id text`;
+  await sql`alter table cafes add column if not exists pos_ip_address text`;
+  await sql`alter table cafes add column if not exists pos_port integer`;
+  await sql`alter table cafes add column if not exists pos_merchant_id text`;
+  await sql`alter table cafes add column if not exists pos_api_key text`;
+  await sql`alter table cafes add column if not exists pos_payment_path text`;
+  posColumnsReady = true;
+}
 
 function mapCafe(row: any) {
   const cafe = camelize<any>(row);
   return { ...cafe, logo: cafe.logoUrl ?? null, coverImage: cafe.coverImageUrl ?? null };
 }
+
+/** Menüde gösterilecek görünür işletme yorumları (herkese açık). */
+cafes.get('/cafes/:id/reviews', async (c) => {
+  const sql = getSql(c.env);
+  const cafeId = c.req.param('id');
+
+  const rows = (await sql.query(
+    `select r.id, r.product_id, r.customer_name, r.rating, r.comment, r.admin_reply, r.created_at,
+            p.name as product_name, p.image_url as product_image
+     from reviews r
+     left join products p on p.id = r.product_id
+     where r.cafe_id = $1 and coalesce(r.is_visible, true) = true
+     order by r.created_at desc
+     limit 60`,
+    [cafeId],
+  )) as any[];
+
+  const summaryRows = (await sql.query(
+    `select count(*)::int as count, coalesce(round(avg(rating)::numeric, 2), 0) as average
+     from reviews where cafe_id = $1 and coalesce(is_visible, true) = true`,
+    [cafeId],
+  )) as any[];
+
+  return c.json({
+    average: Number(summaryRows[0]?.average ?? 0),
+    count: Number(summaryRows[0]?.count ?? 0),
+    reviews: rows.map((row) => ({
+      id: row.id,
+      productId: row.product_id,
+      productName: row.product_name,
+      productImage: row.product_image,
+      customerName: row.customer_name ?? 'Misafir',
+      rating: Number(row.rating ?? 0),
+      comment: row.comment ?? '',
+      adminReply: row.admin_reply ?? null,
+      createdAt: row.created_at,
+    })),
+  });
+});
 
 cafes.get('/cafes/:id', async (c) => {
   const sql = getSql(c.env);
@@ -61,6 +123,9 @@ cafes.patch('/cafes/:id', requireAuth, requireCafeAdmin, async (c) => {
   if (auth.role !== 'SUPER_ADMIN' && auth.cafeId !== id) {
     throw new HttpError(403, 'Başka bir işletmenin verisini güncelleyemezsiniz');
   }
+
+  const sqlForColumns = getSql(c.env);
+  await ensurePosColumns(sqlForColumns);
 
   const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body || typeof body !== 'object') {

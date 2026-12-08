@@ -65,7 +65,8 @@ export function CreateReviewDialog({ open, onOpenChange, orderId, items, existin
         }
       });
       
-      setReviews(prev => ({ ...prev, ...initialReviews }));
+      // Dialog her açılışta siparişin gerçek durumundan başlasın.
+      setReviews(initialReviews);
     }
   }, [open, items, existingReviews]);
 
@@ -135,6 +136,9 @@ export function CreateReviewDialog({ open, onOpenChange, orderId, items, existin
     }
   };
 
+  // Değerlendirilen ürünler listeden kalkar.
+  const pendingItems = items.filter((item) => !reviews[item.id]?.submitted);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[500px] max-h-[85vh] overflow-y-auto bg-white/95 backdrop-blur-xl border-primary/20 shadow-2xl">
@@ -145,7 +149,14 @@ export function CreateReviewDialog({ open, onOpenChange, orderId, items, existin
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-6 py-4">
-          {items.map((item) => {
+          {pendingItems.length === 0 && (
+            <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
+              <CheckCircle2 className="w-12 h-12 text-primary" />
+              <p className="font-semibold text-gray-900">Tüm ürünleri değerlendirdiniz</p>
+              <p className="text-sm text-gray-500">Değerlendirmeniz için teşekkür ederiz.</p>
+            </div>
+          )}
+          {pendingItems.map((item) => {
             const review = reviews[item.id] || { rating: 0, comment: '', submitted: false };
             const isSubmitted = review.submitted;
             const isLoading = loading[item.id];

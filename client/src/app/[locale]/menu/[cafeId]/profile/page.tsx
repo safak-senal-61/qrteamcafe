@@ -137,8 +137,6 @@ const OrderCard = ({ order, onReview }: { order: Order; onReview: (order: Order)
   };
 
   const getButtonText = () => {
-    if (getReviewStatus(order) === 'ALL') return 'Düzenle';
-    
     return getReviewStatus(order) === 'PARTIAL' ? 'Değerlendirmeye Devam Et' : 'Değerlendir';
   };
   
@@ -215,26 +213,30 @@ const OrderCard = ({ order, onReview }: { order: Order; onReview: (order: Order)
                   ))}
                 </div>
                 
-                {['DELIVERED', 'COMPLETED', 'PAID'].includes(order.status) && (canReview() || getReviewStatus(order) === 'ALL') && (
-                  <div className="pt-2 flex justify-end">
-                    <Button 
-                      size="sm" 
-                      variant="outline" 
-                      className={cn(
-                        "h-9 px-4 text-xs font-bold tracking-wide transition-all",
-                        getReviewStatus(order) === 'ALL' 
-                          ? "text-gray-500 border-gray-200 hover:bg-gray-100" 
-                          : "text-primary-foreground bg-primary border-primary hover:bg-primary/90 hover:shadow-lg hover:shadow-primary/20"
-                      )}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onReview(order);
-                      }}
-                    >
-                      <Star className={cn("w-3.5 h-3.5 mr-2", getReviewStatus(order) === 'ALL' ? "" : "fill-current")} />
-                      {getButtonText()}
-                    </Button>
-                  </div>
+                {['DELIVERED', 'COMPLETED', 'PAID'].includes(order.status) && (
+                  getReviewStatus(order) === 'ALL' ? (
+                    <div className="pt-2 flex justify-end">
+                      <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-600">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Değerlendirildi
+                      </span>
+                    </div>
+                  ) : canReview() ? (
+                    <div className="pt-2 flex justify-end">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-9 px-4 text-xs font-bold tracking-wide transition-all text-primary-foreground bg-primary border-primary hover:bg-primary/90 hover:shadow-lg hover:shadow-primary/20"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onReview(order);
+                        }}
+                      >
+                        <Star className="w-3.5 h-3.5 mr-2 fill-current" />
+                        {getButtonText()}
+                      </Button>
+                    </div>
+                  ) : null
                 )}
               </div>
            </motion.div>
