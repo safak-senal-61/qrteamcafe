@@ -58,6 +58,7 @@ export default function PosIntegrationPage() {
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [deviceStatus, setDeviceStatus] = useState<'unknown' | 'online' | 'offline'>('unknown');
+  const [hasSavedKey, setHasSavedKey] = useState(false);
   const [amount, setAmount] = useState('');
   const [sending, setSending] = useState(false);
 
@@ -85,6 +86,7 @@ export default function PosIntegrationPage() {
         const res = await api.get(`/cafes/${cafeId}`);
         if (!alive) return;
         const data = res.data;
+        setHasSavedKey(Boolean(data.hasPosApiKey));
         setForm({
           posEnabled: Boolean(data.posEnabled),
           posProvider: data.posProvider || 'ingenico',
@@ -92,7 +94,7 @@ export default function PosIntegrationPage() {
           posIpAddress: data.posIpAddress || '',
           posPort: data.posPort ? String(data.posPort) : '8080',
           posMerchantId: data.posMerchantId || '',
-          posApiKey: data.posApiKey || '',
+          posApiKey: '',
           posPaymentPath: data.posPaymentPath || '/payment',
         });
       } catch (error) {
@@ -124,16 +126,19 @@ export default function PosIntegrationPage() {
     if (!cafeId) return;
     setSaving(true);
     try {
-      await api.patch(`/cafes/${cafeId}`, {
+      const payload: Record<string, unknown> = {
         posEnabled: form.posEnabled,
         posProvider: form.posProvider,
         posTerminalId: form.posTerminalId.trim(),
         posIpAddress: form.posIpAddress.trim(),
         posPort: Number(form.posPort) || 0,
         posMerchantId: form.posMerchantId.trim(),
-        posApiKey: form.posApiKey.trim(),
         posPaymentPath: form.posPaymentPath.trim() || '/payment',
-      });
+      };
+      // Şifre alanı boş bırakıldıysa kayıtlı şifre korunur.
+      if (form.posApiKey.trim()) payload.posApiKey = form.posApiKey.trim();
+
+      await api.patch(`/cafes/${cafeId}`, payload);
       toast.success('POS ayarları kaydedildi.');
     } catch (error) {
       console.error(error);
@@ -335,7 +340,7 @@ export default function PosIntegrationPage() {
                 type="password"
                 value={form.posApiKey}
                 onChange={(event) => update('posApiKey', event.target.value)}
-                placeholder="Cihaz entegrasyon şifresi"
+                placeholder={hasSavedKey ? 'Kayıtlı şifre (değiştirmek için yazın)' : 'Cihaz entegrasyon şifresi'}
               />
               <p className="text-xs text-muted-foreground">
                 Yalnızca yönetici tarafında saklanır, menüde gösterilmez.

@@ -53,20 +53,36 @@ let posColumnsReady = false;
 /** POS entegrasyon kolonları eski şemada yok; ilk kullanımda güvenle eklenir. */
 async function ensurePosColumns(sql: any) {
   if (posColumnsReady) return;
-  await sql`alter table cafes add column if not exists pos_enabled boolean default false`;
-  await sql`alter table cafes add column if not exists pos_provider text`;
-  await sql`alter table cafes add column if not exists pos_terminal_id text`;
-  await sql`alter table cafes add column if not exists pos_ip_address text`;
-  await sql`alter table cafes add column if not exists pos_port integer`;
-  await sql`alter table cafes add column if not exists pos_merchant_id text`;
-  await sql`alter table cafes add column if not exists pos_api_key text`;
-  await sql`alter table cafes add column if not exists pos_payment_path text`;
-  posColumnsReady = true;
+  const statements = [
+    sql`alter table cafes add column if not exists pos_enabled boolean default false`,
+    sql`alter table cafes add column if not exists pos_provider text`,
+    sql`alter table cafes add column if not exists pos_terminal_id text`,
+    sql`alter table cafes add column if not exists pos_ip_address text`,
+    sql`alter table cafes add column if not exists pos_port integer`,
+    sql`alter table cafes add column if not exists pos_merchant_id text`,
+    sql`alter table cafes add column if not exists pos_api_key text`,
+    sql`alter table cafes add column if not exists pos_payment_path text`,
+  ];
+  // Kolon eklenemezse ayar kaydı yine çalışsın; her ifade ayrı denenir.
+  const results = await Promise.allSettled(statements);
+  const failed = results.filter((result) => result.status === 'rejected');
+  if (failed.length > 0) {
+    console.error('POS kolonları eklenemedi', failed.map((f: any) => String(f.reason)));
+  }
+  posColumnsReady = failed.length === 0;
 }
 
 function mapCafe(row: any) {
   const cafe = camelize<any>(row);
-  return { ...cafe, logo: cafe.logoUrl ?? null, coverImage: cafe.coverImageUrl ?? null };
+  // POS şifresi istemciye dönmez; yalnızca kayıtlı olup olmadığı bilgisi verilir.
+  const hasPosApiKey = Boolean(cafe.posApiKey);
+  delete cafe.posApiKey;
+  return {
+    ...cafe,
+    hasPosApiKey,
+    logo: cafe.logoUrl ?? null,
+    coverImage: cafe.coverImageUrl ?? null,
+  };
 }
 
 /** Menüde gösterilecek görünür işletme yorumları (herkese açık). */
