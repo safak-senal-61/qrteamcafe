@@ -99,10 +99,15 @@ sonra onaylı döner. Gerçek cihaza geçmek için `bridge.config.json` içindek
 | `terminalId` | Bankanın verdiği terminal numarası |
 | `merchantId` | Üye iş yeri numarası |
 | `timeoutMs` | Cihaz yanıtı için üst sınır |
+| `cloudEnabled` | Köprü sunucuya kendisi bağlansın mı (uzaktan ödeme) |
+| `cloudUrl` | Sunucu adresi. Varsayılan `wss://api.qrders.com.tr` |
+| `cafeId` | Panelden alınan işletme kimliği |
+| `cloudToken` | Panelden alınan ajan anahtarı (7 gün geçerli) |
 
 Ortam değişkenleriyle de verilebilir: `POS_LISTEN_PORT`, `POS_UI_PORT`,
 `POS_ADAPTER`, `POS_DEVICE_HOST`, `POS_DEVICE_PORT`, `POS_TERMINAL_ID`,
-`POS_MERCHANT_ID`.
+`POS_MERCHANT_ID`, `POS_CLOUD_ENABLED`, `POS_CLOUD_URL`, `POS_CAFE_ID`,
+`POS_CLOUD_TOKEN`.
 
 ## Uç noktalar
 
@@ -119,6 +124,7 @@ Ayar sayfası portu (`4778`):
 - `POST /api/manual/confirm` — `{ "orderId": "...", "approved": true }`
 - `POST /probe` — cihaz portuna erişim testi
 - `POST /api/stop`, `POST /api/start` — köprüyü kapatma ve açma
+- `POST /api/cloud/restart` — bulut bağlantısını yeniden kurar (ayarları değiştirmeden)
 
 ```bash
 # manuel onay akışını denemek için
@@ -174,9 +180,31 @@ Mesaj alanları bankanın entegrasyon kitine göre değişebilir. Her adaptörde
 farklıysa yalnızca o fonksiyon güncellenir. Onay kodu, yanıt kodu ve red nedeni
 panele aynen döner.
 
+## Bulut ajanı (uzaktan ödeme)
+
+Kafe ağı NAT arkasında olduğu için köprü **gelen port açmaz**; ayarlarda
+`cloudEnabled` açıksa sunucuya kendisi WebSocket ile bağlanır:
+
+```
+wss://api.qrders.com.tr/pos/agent/ws?cafeId=...&token=...
+```
+
+- Panelden ödeme geldiğinde tutar bu soketten köprüye iner, adaptör cihazla
+  konuşur, sonuç aynı soketten döner.
+- Bağlantı koparsa 1→60 sn arası üstel geri çekilmeyle yeniden denenir.
+- Bulut kapalıyken köprü eskisi gibi yalnızca `127.0.0.1:4777` üzerinden çalışır.
+- Durum ayar sayfasında **Bulut bağlantısı** kartında görünür; `GET /health`
+  yanıtındaki `cloud` alanı da aynı bilgiyi döner.
+
+Ayrıntılı protokol, uçlar ve sorun giderme: [`docs/pos-bulut-agent.md`](../docs/pos-bulut-agent.md).
+
 ## Güvenlik
 
 - Servis yalnızca `127.0.0.1` üzerinde dinler; ağdaki başka makineler erişemez.
 - CORS yalnızca `qrders.com.tr` ve yerel geliştirme adreslerine izin verir.
 - Kart bilgisi hiçbir aşamada köprüden geçmez; yalnızca tutar ve referans gider.
 - Cihazın kendi banka bağlantısı ve üye iş yeri anlaşması kullanılır.
+- Ajan anahtarı `bridge.config.json` içinde durur, ayar sayfasında yalnızca son
+  dört karakteri gösterilir. Bulut bağlantısı kapatıldığında soket kapanır.
+- Sunucu köprüye komut gönderebilmek için Durable Object üzerinden
+  `x-agent-secret` doğrulaması yapar; köprü tarafında gelen bağlantı kabul edilmez.

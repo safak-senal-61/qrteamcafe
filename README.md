@@ -285,6 +285,7 @@ GMP-3) → manuel onay → sanal POS.
 | [docs/pos-uyumluluk-matrisi.md](docs/pos-uyumluluk-matrisi.md) | Model bazlı uyumluluk + kanıt etiketleri |
 | [docs/pos-saglayici-sorulari.md](docs/pos-saglayici-sorulari.md) | Sağlayıcılara gönderilecek e-posta şablonları |
 | [docs/pos-yapilacaklar.md](docs/pos-yapilacaklar.md) | Proje sahibinin yapacağı işler |
+| [docs/pos-bulut-agent.md](docs/pos-bulut-agent.md) | Bulut ajanı: köprü ↔ Worker WebSocket protokolü, uçlar, sorun giderme |
 
 Köprü uygulaması: [`pos-bridge/`](pos-bridge/README.md) — `127.0.0.1:4777`
 üzerinde dinler, kart verisi taşımaz, `simulator` / `manual` / `pax` /

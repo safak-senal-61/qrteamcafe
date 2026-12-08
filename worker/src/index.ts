@@ -14,9 +14,12 @@ import reviewRoutes from './routes/reviews';
 import catalogRoutes from './routes/catalog';
 import customerRoutes from './routes/customers';
 import emailRoutes from './routes/email';
-import { HttpError, type AppEnv } from './env';
+import paymentRoutes from './routes/payments';
+import { reconcilePendingPayments } from './payments/reconcile';
+import { HttpError, type AppEnv, type Env } from './env';
 
 export { RealtimeHub } from './realtime';
+export { PosAgentHub } from './payments/agent';
 
 const app = new Hono<AppEnv>();
 
@@ -121,5 +124,14 @@ app.onError((err, c) => {
 });
 
 app.route('/', mediaRoutes);
+app.route('/', paymentRoutes);
 
-export default app;
+export default {
+  fetch: app.fetch,
+  /** 5 dakikada bir bekleyen ödemeleri sağlayıcıdan/ajandan sorgular. */
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(
+      reconcilePendingPayments(env).catch((error) => console.error('reconcile failed', error)),
+    );
+  },
+} satisfies ExportedHandler<Env>;

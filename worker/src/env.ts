@@ -11,6 +11,8 @@ export interface Env {
   CLOUDFLARE_ACCOUNT_ID?: string;
   EMAIL_DOMAIN?: string;
   ROOMS: DurableObjectNamespace;
+  /** Kafe başına POS köprüsü ajan odası. */
+  AGENTS: DurableObjectNamespace;
 }
 
 export interface AuthUser {
