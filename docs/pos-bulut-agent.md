@@ -144,7 +144,23 @@ Windows hesabı verin.
 
 ---
 
-## 8. Sınırlar ve doğrulanmayan noktalar
+## 8. Canlı dağıtım (kayıt)
+
+| Tarih | Ne | Sonuç |
+| --- | --- | --- |
+| 2026-12-09 | `worker/**` master'a birleşti → `Deploy Worker API` işi çalıştı | Başarılı (`qrders-api` yüklendi) |
+| 2026-12-09 | Durable Object bağlantıları | `env.ROOMS (RealtimeHub)`, `env.AGENTS (PosAgentHub)` bağlı |
+| 2026-12-09 | Zamanlanmış görev | `schedule: */5 * * * *` dağıtıldı |
+| 2026-12-09 | `GET /pos/agent/ws` (parametresiz) | 400 `cafeId ve token gerekli` |
+| 2026-12-09 | `GET /pos/agent/ws` (sahte token) | 401 `Geçersiz veya süresi dolmuş token` |
+| 2026-12-09 | `POST /payments/agent-token`, `POST /payments/reconcile` (yetkisiz) | 401 `Yetkisiz istek` |
+| 2026-12-09 | `GET /health` | 200, `qrders-api` |
+
+Doğrulanmayan: geçerli bir ajan token'ıyla WebSocket el sıkışması, Durable
+Object üzerinden gerçek komut döngüsü ve zamanlanmış görevin canlı veritabanında
+ürettiği kayıtlar. Bunlar için bir kafe yöneticisi oturumu ve köprü kurulumu gerekir.
+
+## 9. Sınırlar ve doğrulanmayan noktalar
 
 - `[DOĞRULANMADI]` Bu akış yazılım testleriyle doğrulandı; **gerçek bir kafede,
   gerçek cihazla ve gerçek internet bağlantısıyla** henüz denenmedi.
@@ -160,7 +176,7 @@ Windows hesabı verin.
 
 ---
 
-## 9. İlgili dokümanlar
+## 10. İlgili dokümanlar
 
 - [pos-entegrasyon.md](./pos-entegrasyon.md) — seviye modeli ve sağlayıcı karşılaştırması
 - [pos-kafe-kurulum.md](./pos-kafe-kurulum.md) — kasa bilgisayarında kurulum
