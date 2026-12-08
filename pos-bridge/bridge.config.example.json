@@ -7,5 +7,9 @@
   "devicePort": 8080,
   "timeoutMs": 60000,
   "terminalId": "",
-  "merchantId": ""
+  "merchantId": "",
+  "cloudEnabled": false,
+  "cloudUrl": "wss://api.qrders.com.tr",
+  "cafeId": "",
+  "cloudToken": ""
 }

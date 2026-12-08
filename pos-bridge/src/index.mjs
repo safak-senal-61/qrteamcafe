@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { config, saveSettings, isCompiled } from './config.mjs';
+import { config, saveSettings, maskToken, isCompiled } from './config.mjs';
 import { renderUi } from './ui.mjs';
 import { checkForUpdate, applyUpdate, getUpdateState, cleanupOldBinary } from './updater.mjs';
 import { autostartStatus, setAutostart, openBrowser } from './system.mjs';
@@ -9,6 +9,7 @@ import { ingenico } from './adapters/ingenico.mjs';
 import { gmp3 } from './adapters/gmp3.mjs';
 import { manual, listManualPending, confirmManual } from './adapters/manual.mjs';
 import { describeAdapters } from './adapters/registry.mjs';
+import { createCloudAgent, buildAgentUrl } from './cloud.mjs';
 
 const ADAPTERS = {
   simulator,
@@ -18,7 +19,7 @@ const ADAPTERS = {
   gmp3,
 };
 
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const afterUpdate = process.argv.includes('--after-update');
 let bindAttempts = 0;
 const recent = [];
@@ -100,6 +101,57 @@ function originOf(req) {
   return req.headers.origin || '';
 }
 
+/**
+ * Bulut ajanı: yalnızca ayarlarda açıkken ve kimlik bilgileri tamamsa çalışır.
+ * Yerel panel akışı bulut bağlantısından bağımsızdır.
+ */
+let cloudAgent = null;
+let cloudError = '';
+
+function stopCloud() {
+  if (!cloudAgent) return;
+  cloudAgent.stop();
+  cloudAgent = null;
+}
+
+function startCloud() {
+  stopCloud();
+  cloudError = '';
+  if (!config.cloudEnabled) return;
+
+  if (!config.cafeId || !config.cloudToken) {
+    cloudError = 'İşletme kimliği ve ajan anahtarı girilmeli';
+    return;
+  }
+
+  try {
+    cloudAgent = createCloudAgent({
+      url: buildAgentUrl({ cloudUrl: config.cloudUrl, cafeId: config.cafeId, token: config.cloudToken }),
+      config,
+      version: VERSION,
+      adapterFor: (name) => resolveAdapter(name),
+      log: (kind, message) => console.log(`[bulut] ${kind}: ${message}`),
+    });
+    cloudAgent.start();
+    console.log(`[bulut] bağlanıyor: ${config.cloudUrl} (işletme ${config.cafeId})`);
+  } catch (error) {
+    cloudError = error.message;
+    console.error('[bulut] başlatılamadı:', error.message);
+  }
+}
+
+function cloudStatus() {
+  if (cloudAgent) return cloudAgent.status();
+  return {
+    status: config.cloudEnabled ? 'error' : 'idle',
+    attempts: 0,
+    connectedAt: null,
+    lastMessageAt: null,
+    lastError: cloudError || (config.cloudEnabled ? 'Bağlantı kurulamadı' : ''),
+    cafeId: config.cafeId || null,
+  };
+}
+
 /** Yönetim arayüzü: ayar sayfası ve kontrol uçları. Köprü durdurulsa da açık kalır. */
 async function handleUi(req, res) {
   const origin = originOf(req);
@@ -127,7 +179,12 @@ async function handleUi(req, res) {
         devicePort: config.devicePort,
         terminalId: config.terminalId,
         merchantId: config.merchantId,
+        cloudEnabled: Boolean(config.cloudEnabled),
+        cloudUrl: config.cloudUrl,
+        cafeId: config.cafeId,
+        cloudTokenMasked: maskToken(config.cloudToken),
       },
+      cloud: cloudStatus(),
       autostart: await autostartStatus(),
       stopped: bridgeStopped,
       error: bridgeError,
@@ -139,8 +196,12 @@ async function handleUi(req, res) {
 
   if (req.method === 'POST' && url.pathname === '/api/settings') {
     try {
-      saveSettings(await readBody(req));
-      json(res, 200, { ok: true }, origin);
+      const body = await readBody(req);
+      const changed = saveSettings(body);
+      if (Object.keys(changed).some((key) => key.startsWith('cloud') || key === 'cafeId' || key === 'adapter')) {
+        startCloud();
+      }
+      json(res, 200, { ok: true, changed: Object.keys(changed) }, origin);
     } catch (error) {
       json(res, 400, { ok: false, message: error.message }, origin);
     }
@@ -178,6 +239,13 @@ async function handleUi(req, res) {
   if (req.method === 'POST' && url.pathname === '/api/start') {
     const result = await startBridge();
     json(res, result.ok ? 200 : 500, { ...result, stopped: !result.ok }, origin);
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/cloud/restart') {
+    startCloud();
+    const status = cloudStatus();
+    json(res, status.status === 'error' ? 400 : 200, { ok: status.status !== 'error', cloud: status }, origin);
     return;
   }
 
@@ -245,6 +313,7 @@ async function handleApi(req, res) {
         adapterList: describeAdapters(ADAPTERS),
         deviceHost: config.deviceHost,
         devicePort: config.devicePort,
+        cloud: cloudStatus(),
       },
       origin,
     );
@@ -320,6 +389,7 @@ const apiServer = http.createServer(handleApi);
 
 /** Köprüyü kapatır: panel portu kapanır, panelden gelen istekler bağlantı hatası alır. */
 function stopBridge() {
+  stopCloud();
   bridgeStopped = true;
   bridgeError = '';
   if (!apiServer.listening) return;
@@ -415,6 +485,9 @@ const onListening = async () => {
   console.log(`  Panel adresi : ${apiUrl()}`);
   console.log(`  Adaptör      : ${config.adapter}`);
   console.log(`  Cihaz        : ${config.deviceHost}:${config.devicePort}`);
+
+  startCloud();
+  if (config.cloudEnabled) console.log(`  Bulut        : ${config.cloudUrl} (işletme ${config.cafeId || '-'})`);
 
   if (!isCompiled) return;
   cleanupOldBinary();

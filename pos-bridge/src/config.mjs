@@ -20,6 +20,17 @@ const DEFAULTS = {
   timeoutMs: 60000,
   terminalId: '',
   merchantId: '',
+  /**
+   * Bulut ajanı: köprü sunucuya dışa doğru WebSocket açar, sunucu ödemeleri
+   * bu soketten gönderir. Kapalıyken köprü yalnızca yerel panelden çalışır.
+   */
+  cloudEnabled: false,
+  /** Sunucu adresi; yol (/pos/agent/ws) otomatik eklenir. */
+  cloudUrl: 'wss://api.qrders.com.tr',
+  /** Panelde görünen işletme kimliği. */
+  cafeId: '',
+  /** Panelden alınan ajan anahtarı; ayar sayfasında maskelenir. */
+  cloudToken: '',
   /** Panelin çağrı yapabileceği kaynaklar. */
   allowedOrigins: [
     'https://qrders.com.tr',
@@ -59,6 +70,10 @@ function fromEnv() {
     timeoutMs: env.POS_TIMEOUT_MS ? Number(env.POS_TIMEOUT_MS) : undefined,
     terminalId: env.POS_TERMINAL_ID,
     merchantId: env.POS_MERCHANT_ID,
+    cloudEnabled: env.POS_CLOUD_ENABLED ? /^(1|true|evet|yes)$/i.test(env.POS_CLOUD_ENABLED) : undefined,
+    cloudUrl: env.POS_CLOUD_URL,
+    cafeId: env.POS_CAFE_ID,
+    cloudToken: env.POS_CLOUD_TOKEN,
   };
 
   return Object.fromEntries(Object.entries(map).filter(([, value]) => value !== undefined && value !== ''));
@@ -77,7 +92,19 @@ const EDITABLE = {
   terminalId: (v) => String(v ?? '').slice(0, 64),
   merchantId: (v) => String(v ?? '').slice(0, 64),
   timeoutMs: (v) => (Number(v) >= 5000 && Number(v) <= 300000 ? Number(v) : undefined),
+  cloudEnabled: (v) => Boolean(v === true || v === 'true' || v === 1 || v === '1'),
+  cloudUrl: (v) => (/^wss?:\/\/[^\s]{4,200}$/i.test(String(v ?? '').trim()) ? String(v).trim() : undefined),
+  cafeId: (v) => (/^[A-Za-z0-9_-]{1,64}$/.test(String(v ?? '').trim()) ? String(v).trim() : undefined),
+  cloudToken: (v) => String(v ?? '').slice(0, 4096),
 };
+
+/** Ajan anahtarının yalnızca son dört karakteri gösterilir. */
+export function maskToken(token) {
+  const value = String(token ?? '');
+  if (!value) return '';
+  if (value.length <= 8) return '••••';
+  return `••••${value.slice(-4)}`;
+}
 
 /** Arayüzden gelen ayarları doğrulayıp bridge.config.json'a yazar ve çalışan ayarı günceller. */
 export function saveSettings(input) {

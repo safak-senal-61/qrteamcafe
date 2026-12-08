@@ -1,3 +1,11 @@
+## 1.6.0
+- Bulut ajanı: köprü ayarlarda açıldığında sunucuya kendisi WebSocket ile bağlanır (`wss://api.qrders.com.tr/pos/agent/ws`), panelden gelen ödemeyi adaptöre iletir ve sonucu aynı soketten döner. Köprü gelen port açmaz.
+- Bağlantı koparsa 1→60 saniye arası üstel geri çekilme (+%20 sapma) ile yeniden dener; `pong`/`hello` ile canlılık bildirir.
+- Ayar sayfasına "Bulut bağlantısı" kartı: açma/kapama, sunucu adresi, işletme kimliği, ajan anahtarı, durum satırı ve "Yeniden bağlan" düğmesi. Anahtar maskelenir.
+- Yeni uç: `POST /api/cloud/restart`. `GET /health` ve `GET /api/status` artık `cloud` durumunu döner.
+- Bulut kapalıyken yerel akış (127.0.0.1:4777) aynen çalışır; iki yol birbirinden bağımsız.
+- 10 yeni birim testi (toplam 17).
+
 ## 1.5.0
 - Yeni `manual` adaptörü (Seviye 3): cihaz protokolü desteklenmediğinde tutar ayar sayfasında "Onay bekleyen ödemeler" listesine düşer, kasadaki kişi onaylar veya reddeder, sonuç panele normal ödeme yanıtı olarak döner.
 - Mükerrer gönderim koruması (`duplicate`), zaman aşımı durumu (`timeout`) ve bilinmeyen sipariş kontrolü.

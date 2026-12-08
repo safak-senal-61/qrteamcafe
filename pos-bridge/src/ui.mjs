@@ -128,6 +128,21 @@ code{background:var(--paper2);padding:2px 6px;border-radius:6px;font-size:12px}
     </form>
   </section>
 
+  <section class="card wide">
+    <h2>Bulut bağlantısı (uzaktan ödeme)</h2>
+    <p class="sub">Açıkken köprü sunucuya kendisi bağlanır; garson panelden ödeme gönderdiğinde tutar bu bilgisayardaki POS cihazına iletilir. Köprü internete port açmaz.</p>
+    <div class="sw"><strong style="font-size:14px">Buluta bağlan</strong>
+      <label class="toggle"><input type="checkbox" id="cloudEnabled"><span></span></label></div>
+    <div class="note" id="cloudInfo">Durum: bilgi yok.</div>
+    <label for="cloudUrl">Sunucu adresi</label>
+    <input id="cloudUrl" placeholder="wss://api.qrders.com.tr">
+    <div class="row"><div><label for="cafeId">İşletme kimliği</label><input id="cafeId" placeholder="Panelden kopyalayın"></div>
+    <div><label for="cloudToken">Ajan anahtarı</label><input id="cloudToken" placeholder="Panelden kopyalayın" autocomplete="off"></div></div>
+    <div class="btns"><button type="submit" id="cloudSave">Bulut ayarlarını kaydet</button><button class="ghost" id="cloudRetry">Yeniden bağlan</button></div>
+    <div class="msg" id="cloudMsg"></div>
+    <p class="note">İşletme kimliği ve ajan anahtarı panelde <code>POS Kurulum</code> sayfasındaki “Bulut ajanı” bölümünden alınır. Anahtar bu bilgisayarda <code>bridge.config.json</code> dosyasında tutulur; kimseyle paylaşmayın.</p>
+  </section>
+
   <section class="card wide" id="manualCard" style="display:none">
     <h2>Onay bekleyen ödemeler</h2>
     <p class="sub">Manuel onay modunda panelden gelen tutarlar burada görünür. Tutarı POS cihazına elle girip sonucu işaretleyin.</p>
@@ -155,7 +170,11 @@ const say=(id,t,ok)=>{const e=$(id);e.textContent=t;e.className='msg '+(ok?'ok':
 const fmt=d=>new Date(d).toLocaleString('tr-TR');
 async function load(){
   const s=await api('/api/status');
-  for(const k of ['adapter','deviceHost','devicePort','terminalId','merchantId'])$(k).value=s.config[k]??'';
+  for(const k of ['adapter','deviceHost','devicePort','terminalId','merchantId','cloudUrl','cafeId'])$(k).value=s.config[k]??'';
+  $('cloudEnabled').checked=!!s.config.cloudEnabled;
+  $('cloudToken').value='';
+  $('cloudToken').placeholder=s.config.cloudTokenMasked?('Kayıtlı: '+s.config.cloudTokenMasked+' (değiştirmek için yenisini yazın)'):'Panelden kopyalayın';
+  renderCloud(s.cloud);
   $('curVer').textContent=s.version;$('ver').textContent=' · v'+s.version;
   setPower(!!s.stopped);
   if(s.error){$('powerMsg').textContent=s.error;$('powerMsg').className='msg bad'}
@@ -185,6 +204,25 @@ async function manualDecide(orderId,approved){
 $('form').onsubmit=async e=>{e.preventDefault();const r=await api('/api/settings',{adapter:$('adapter').value,deviceHost:$('deviceHost').value.trim(),devicePort:$('devicePort').value,terminalId:$('terminalId').value.trim(),merchantId:$('merchantId').value.trim()});say('saveMsg',r.ok?'Ayarlar kaydedildi.':(r.message||'Kaydedilemedi.'),r.ok)};
 $('auto').onchange=async()=>{const r=await api('/api/autostart',{enabled:$('auto').checked});say('autoMsg',r.ok?($('auto').checked?'Bilgisayar açıldığında otomatik başlayacak.':'Otomatik başlatma kapatıldı.'):'Ayar değiştirilemedi.',r.ok);if(!r.ok)$('auto').checked=!$('auto').checked};
 $('probe').onclick=async()=>{say('probeMsg','Test ediliyor...',true);const r=await api('/probe',{});say('probeMsg',r.ok?'Cihaza ulaşıldı.':(r.message||'Cihaza ulaşılamadı.'),r.ok);$('probeInfo').textContent=r.ok?'Cihaz yanıt veriyor.':'Cihaz IP adresini ve portu kontrol edin.'};
+function renderCloud(c){
+  if(!c){$('cloudInfo').textContent='Durum: bilgi yok.';return}
+  const labels={idle:'Kapalı',connecting:'Bağlanıyor…',online:'Bağlı',closed:'Kapalı',error:'Hata'};
+  let text='Durum: '+(labels[c.status]||c.status);
+  if(c.status==='online'&&c.connectedAt)text+=' · bağlantı: '+fmt(c.connectedAt);
+  if(c.status==='connecting'&&c.attempts)text+=' · deneme: '+c.attempts;
+  if(c.lastMessageAt)text+=' · son mesaj: '+fmt(c.lastMessageAt);
+  if(c.lastError)text+=' · '+c.lastError;
+  $('cloudInfo').textContent=text;
+}
+$('cloudSave').onclick=async e=>{
+  e.preventDefault();
+  const body={cloudEnabled:$('cloudEnabled').checked,cloudUrl:$('cloudUrl').value.trim(),cafeId:$('cafeId').value.trim()};
+  if($('cloudToken').value.trim())body.cloudToken=$('cloudToken').value.trim();
+  const r=await api('/api/settings',body);
+  say('cloudMsg',r.ok?'Bulut ayarları kaydedildi.':(r.message||'Kaydedilemedi.'),r.ok);
+  if(r.ok){$('cloudToken').value='';const s=await api('/api/status');renderCloud(s.cloud)}
+};
+$('cloudRetry').onclick=async()=>{const r=await api('/api/cloud/restart',{});say('cloudMsg',r.ok?'Bağlantı yeniden başlatıldı.':(r.message||'Başlatılamadı.'),r.ok);const s=await api('/api/status');renderCloud(s.cloud)};
 function setPower(stopped){
   $('state').textContent=stopped?'Durduruldu':'Çalışıyor';
   $('dot').className='dot'+(stopped?' off':'');

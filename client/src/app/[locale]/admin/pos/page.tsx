@@ -75,6 +75,8 @@ export default function PosIntegrationPage() {
   const [amount, setAmount] = useState('');
   const [sending, setSending] = useState(false);
   const [lastResult, setLastResult] = useState<string | null>(null);
+  const [agentToken, setAgentToken] = useState<string | null>(null);
+  const [agentLoading, setAgentLoading] = useState(false);
 
   useEffect(() => {
     const userStr = localStorage.getItem('user');
@@ -438,6 +440,70 @@ export default function PosIntegrationPage() {
               </span>
             )}
           </div>
+        </CardContent>
+      </Card>
+
+      <Card className="rounded-2xl">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Plug className="h-4 w-4 text-primary" />
+            Bulut ajanı (uzaktan ödeme)
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            Köprü, kafe ağından dışarı kendisi bağlanır; gelen port açılmaz. Aşağıdaki iki bilgiyi
+            köprünün ayar sayfasına (<span className="font-mono">127.0.0.1:4778</span>) yapıştırın.
+          </p>
+          <div className="rounded-xl border border-gray-100 bg-gray-50/60 p-3 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted-foreground">İşletme kimliği</span>
+              <span className="font-mono text-xs">{cafeId ?? '-'}</span>
+            </div>
+          </div>
+          {agentToken ? (
+            <div className="space-y-2">
+              <Label className="text-xs text-muted-foreground">Ajan anahtarı (7 gün geçerli)</Label>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input readOnly value={agentToken} className="font-mono text-xs" />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(agentToken);
+                    toast.success('Ajan anahtarı kopyalandı.');
+                  }}
+                >
+                  Kopyala
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Bu anahtar yalnızca bu işletmenin köprüsünü bağlar. Süresi dolunca yeni anahtar üretin.
+              </p>
+            </div>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={agentLoading}
+              onClick={async () => {
+                setAgentLoading(true);
+                try {
+                  const res = await api.post('/payments/agent-token');
+                  setAgentToken(res.data?.token ?? null);
+                  toast.success('Ajan anahtarı oluşturuldu.');
+                } catch (error) {
+                  console.error(error);
+                  toast.error('Ajan anahtarı oluşturulamadı.');
+                } finally {
+                  setAgentLoading(false);
+                }
+              }}
+            >
+              {agentLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              Ajan anahtarı oluştur
+            </Button>
+          )}
         </CardContent>
       </Card>
 

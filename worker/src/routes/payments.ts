@@ -1,0 +1,259 @@
+import { Hono } from 'hono';
+import { getSql } from '../db';
+import { requireAuth, requireCafeAdmin, signToken, verifyToken } from '../auth';
+import { HttpError, type AppEnv } from '../env';
+import { DurableAgentClient } from '../payments/agent';
+import {
+  confirmManualAttempt,
+  getProvider,
+  initiatePayment,
+  validateAmount,
+} from '../payments/registry';
+import { ensurePaymentSchema, PgPaymentStore } from '../payments/store';
+import { reconcilePendingPayments } from '../payments/reconcile';
+import type { ProviderContext } from '../payments/types';
+
+const payments = new Hono<AppEnv>();
+
+function ctxFor(c: any): ProviderContext {
+  return {
+    env: c.env,
+    store: new PgPaymentStore(c.env),
+    agent: new DurableAgentClient(c.env),
+  };
+}
+
+async function loadCafe(c: any, cafeId: string) {
+  const sql = getSql(c.env);
+  const rows = (await sql.query(
+    `select id, name, pos_enabled, pos_adapter, pos_provider, pos_terminal_id, pos_merchant_id
+     from cafes where id = $1 limit 1`,
+    [cafeId],
+  )) as any[];
+  if (!rows[0]) throw new HttpError(404, 'İşletme bulunamadı');
+  return {
+    id: rows[0].id,
+    name: rows[0].name,
+    posEnabled: rows[0].pos_enabled === true,
+    posAdapter: rows[0].pos_adapter,
+    posProvider: rows[0].pos_provider,
+    posTerminalId: rows[0].pos_terminal_id,
+    posMerchantId: rows[0].pos_merchant_id,
+  };
+}
+
+/** Yeni ödeme denemesi. Aynı idempotency anahtarı ikinci kez gelirse mevcut kayıt döner. */
+payments.post('/payments/attempts', requireCafeAdmin, async (c) => {
+  const auth = c.get('auth')!;
+  const cafeId = auth.cafeId;
+  if (!cafeId) throw new HttpError(400, 'cafeId gerekli');
+
+  await ensurePaymentSchema(c.env);
+  const cafe = await loadCafe(c, cafeId);
+  const body = await c.req.json().catch(() => ({}));
+
+  const result = await initiatePayment(
+    {
+      cafeId,
+      amount: validateAmount(body.amount),
+      orderId: body.orderId ?? null,
+      idempotencyKey: body.idempotencyKey,
+      terminalId: body.terminalId ?? cafe.posTerminalId ?? null,
+      currency: body.currency ?? 'TRY',
+    },
+    ctxFor(c),
+    cafe,
+  );
+
+  return c.json(result, result.reused ? 200 : 201);
+});
+
+payments.get('/payments/attempts', requireCafeAdmin, async (c) => {
+  const auth = c.get('auth')!;
+  await ensurePaymentSchema(c.env);
+  const store = new PgPaymentStore(c.env);
+  const limit = Number(c.req.query('limit') ?? 50);
+  const attempts = await store.listAttempts(auth.cafeId!, Number.isFinite(limit) ? limit : 50);
+  return c.json({ attempts });
+});
+
+payments.get('/payments/attempts/:id', requireCafeAdmin, async (c) => {
+  const auth = c.get('auth')!;
+  await ensurePaymentSchema(c.env);
+  const store = new PgPaymentStore(c.env);
+  const attempt = await store.getAttempt(auth.cafeId!, c.req.param('id') as string);
+  if (!attempt) throw new HttpError(404, 'Ödeme denemesi bulunamadı');
+  return c.json({ attempt });
+});
+
+/** Sağlayıcıdan/ajandan güncel durumu ister (zaman aşımından sonra "tekrar gönder" yerine). */
+payments.post('/payments/attempts/:id/status', requireCafeAdmin, async (c) => {
+  const auth = c.get('auth')!;
+  await ensurePaymentSchema(c.env);
+  const store = new PgPaymentStore(c.env);
+  const attempt = await store.getAttempt(auth.cafeId!, c.req.param('id') as string);
+  if (!attempt) throw new HttpError(404, 'Ödeme denemesi bulunamadı');
+
+  const provider = getProvider(attempt.provider);
+  if (!provider) throw new HttpError(501, `Bu sağlayıcı desteklenmiyor: ${attempt.provider}`);
+
+  const next = await provider.getStatus(attempt, ctxFor(c));
+  return c.json({ attempt: next });
+});
+
+/** Manuel onay: kasadaki kişinin kararı. */
+payments.post('/payments/attempts/:id/confirm', requireCafeAdmin, async (c) => {
+  const auth = c.get('auth')!;
+  await ensurePaymentSchema(c.env);
+  const store = new PgPaymentStore(c.env);
+  const attempt = await store.getAttempt(auth.cafeId!, c.req.param('id') as string);
+  if (!attempt) throw new HttpError(404, 'Ödeme denemesi bulunamadı');
+
+  const body = await c.req.json().catch(() => ({}));
+  if (typeof body.approved !== 'boolean') {
+    throw new HttpError(400, 'approved alanı boolean olmalı');
+  }
+
+  const updated = await confirmManualAttempt(attempt, body.approved, body.note, ctxFor(c));
+  return c.json({ attempt: updated });
+});
+
+payments.post('/payments/attempts/:id/cancel', requireCafeAdmin, async (c) => {
+  const auth = c.get('auth')!;
+  await ensurePaymentSchema(c.env);
+  const store = new PgPaymentStore(c.env);
+  const attempt = await store.getAttempt(auth.cafeId!, c.req.param('id') as string);
+  if (!attempt) throw new HttpError(404, 'Ödeme denemesi bulunamadı');
+
+  const provider = getProvider(attempt.provider);
+  if (!provider) throw new HttpError(501, `Bu sağlayıcı desteklenmiyor: ${attempt.provider}`);
+
+  const updated = await provider.cancel(attempt, ctxFor(c));
+  return c.json({ attempt: updated });
+});
+
+payments.post('/payments/attempts/:id/refund', requireCafeAdmin, async (c) => {
+  const auth = c.get('auth')!;
+  await ensurePaymentSchema(c.env);
+  const store = new PgPaymentStore(c.env);
+  const attempt = await store.getAttempt(auth.cafeId!, c.req.param('id') as string);
+  if (!attempt) throw new HttpError(404, 'Ödeme denemesi bulunamadı');
+  if (attempt.status !== 'approved') {
+    throw new HttpError(409, 'Yalnızca onaylanmış bir ödeme iade edilebilir');
+  }
+
+  const provider = getProvider(attempt.provider);
+  if (!provider) throw new HttpError(501, `Bu sağlayıcı desteklenmiyor: ${attempt.provider}`);
+
+  const body = await c.req.json().catch(() => ({}));
+  const amount = body.amount === undefined ? attempt.amount : validateAmount(body.amount);
+  const result = await provider.refund(attempt, amount, ctxFor(c));
+
+  if (!result.supported) {
+    return c.json({ refund: result, attempt }, 409);
+  }
+
+  const refund = await store.createRefund({
+    attemptId: attempt.id,
+    cafeId: attempt.cafeId,
+    amount,
+    status: result.status ?? 'pending',
+    provider: attempt.provider,
+    message: result.message ?? null,
+  });
+  return c.json({ refund: { ...result, refundId: refund.id }, attempt });
+});
+
+/** Terminal kayıt defteri (kafe bazında birden fazla cihaz). */
+payments.get('/pos/terminals', requireCafeAdmin, async (c) => {
+  const auth = c.get('auth')!;
+  await ensurePaymentSchema(c.env);
+  const store = new PgPaymentStore(c.env);
+  return c.json({ terminals: await store.listTerminals(auth.cafeId!) });
+});
+
+payments.post('/pos/terminals', requireCafeAdmin, async (c) => {
+  const auth = c.get('auth')!;
+  await ensurePaymentSchema(c.env);
+  const store = new PgPaymentStore(c.env);
+  const body = await c.req.json().catch(() => ({}));
+
+  const label = String(body.label ?? '').trim();
+  if (!label) throw new HttpError(400, 'Terminal adı gerekli');
+
+  const terminal = await store.upsertTerminal({
+    cafeId: auth.cafeId!,
+    label,
+    provider: String(body.provider ?? 'manual'),
+    adapter: body.adapter ? String(body.adapter) : null,
+    terminalId: body.terminalId ? String(body.terminalId) : null,
+    merchantId: body.merchantId ? String(body.merchantId) : null,
+    deviceHost: body.deviceHost ? String(body.deviceHost) : null,
+    devicePort: body.devicePort ? Number(body.devicePort) : null,
+    isActive: body.isActive !== false,
+  });
+  return c.json({ terminal }, 201);
+});
+
+payments.delete('/pos/terminals/:id', requireCafeAdmin, async (c) => {
+  const auth = c.get('auth')!;
+  await ensurePaymentSchema(c.env);
+  const store = new PgPaymentStore(c.env);
+  const removed = await store.deleteTerminal(auth.cafeId!, c.req.param('id') as string);
+  if (!removed) throw new HttpError(404, 'Terminal bulunamadı');
+  return c.json({ ok: true });
+});
+
+/**
+ * Köprü ajanı için uzun ömürlü token. Token yalnızca kendi işletmesinin
+ * ajan odasına bağlanabilir.
+ */
+payments.post('/payments/agent-token', requireCafeAdmin, async (c) => {
+  const auth = c.get('auth')!;
+  const cafeId = auth.cafeId;
+  if (!cafeId) throw new HttpError(400, 'cafeId gerekli');
+
+  const token = await signToken(c.env.JWT_SECRET, {
+    sub: `agent:${cafeId}`,
+    email: 'pos-agent@qrders.local',
+    role: 'CAFE_ADMIN',
+    cafeId,
+    sid: `agent:${cafeId}`,
+  });
+  return c.json({ token, wsPath: '/pos/agent/ws', expiresInDays: 7 });
+});
+
+/** Köprünün dışa doğru açtığı WebSocket. */
+payments.get('/pos/agent/ws', async (c) => {
+  const cafeId = c.req.query('cafeId');
+  const token = c.req.query('token');
+  if (!cafeId || !token) return c.json({ message: 'cafeId ve token gerekli' }, 400);
+
+  let auth;
+  try {
+    auth = await verifyToken(c.env.JWT_SECRET, token);
+  } catch {
+    return c.json({ message: 'Geçersiz veya süresi dolmuş token' }, 401);
+  }
+  if (auth.cafeId !== cafeId) {
+    return c.json({ message: 'Token bu işletmeye ait değil' }, 403);
+  }
+
+  const stub = c.env.AGENTS.get(c.env.AGENTS.idFromName(cafeId));
+  const url = new URL('https://agent/connect');
+  url.searchParams.set('cafeId', cafeId);
+
+  return stub.fetch(new Request(url.toString(), { headers: c.req.raw.headers }));
+});
+
+/** Elle mutabakat (süper yönetici). Cron aynı işi 5 dakikada bir yapar. */
+payments.post('/payments/reconcile', requireAuth, async (c) => {
+  const auth = c.get('auth')!;
+  if (auth.role !== 'SUPER_ADMIN') {
+    throw new HttpError(403, 'Yalnızca süper yönetici mutabakat çalıştırabilir');
+  }
+  const summary = await reconcilePendingPayments(c.env);
+  return c.json(summary);
+});
+
+export default payments;
