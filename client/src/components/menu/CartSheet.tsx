@@ -568,6 +568,12 @@ export function CartSheet({
                              size="sm"
                              className="w-full gap-2 text-primary hover:text-primary hover:bg-primary/10 border-primary/20"
                              onClick={() => {
+                               // Misafirler değerlendirme yapamaz: giriş formuna yönlendir.
+                               if (!customer) {
+                                 toast.error('Değerlendirme yapmak için giriş yapın');
+                                 setAuthDialogOpen(true);
+                                 return;
+                               }
                                setSelectedOrderForReview(order);
                                setReviewDialogOpen(true);
                              }}
