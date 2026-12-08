@@ -1066,17 +1066,17 @@ export default function MenuPage() {
 
       {/* Product Dialog */}
       <Dialog open={isProductDialogOpen} onOpenChange={setIsProductDialogOpen}>
-        <DialogContent className="w-[95vw] sm:max-w-2xl max-h-[90vh] flex flex-col p-0 gap-0">
+        <DialogContent className="w-[95vw] sm:max-w-2xl lg:max-w-4xl max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden">
         <DialogHeader className="px-6 py-4 border-b shrink-0">
           <DialogTitle>{editingProduct ? 'Ürün Düzenle' : 'Yeni Ürün'}</DialogTitle>
           <DialogDescription className="hidden">
             Ürün detaylarını giriniz.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSaveProduct} className="flex flex-col flex-1 overflow-hidden" noValidate>
-          <div className="flex-1 overflow-y-auto p-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="space-y-4">
+        <form onSubmit={handleSaveProduct} className="flex flex-col flex-1 min-h-0 overflow-hidden" noValidate>
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="space-y-4 min-w-0">
                 <div className="space-y-2">
                   <Label>Kategori</Label>
                   <Select 
@@ -1119,8 +1119,8 @@ export default function MenuPage() {
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-2 min-w-0">
                     <Label>Satış Fiyatı (₺)</Label>
                     <Input 
                       type="number" 
@@ -1131,7 +1131,7 @@ export default function MenuPage() {
                       required
                     />
                   </div>
-                  <div className="space-y-2">
+                  <div className="space-y-2 min-w-0">
                     <Label>İndirimsiz Fiyat (Opsiyonel)</Label>
                     <Input 
                       type="number" 
@@ -1139,10 +1139,10 @@ export default function MenuPage() {
                       step="0.01" 
                       value={productForm.originalPrice} 
                       onChange={e => setProductForm({ ...productForm, originalPrice: e.target.value })}
-                      placeholder="İndirim yoksa boş bırakın"
+                      placeholder="Opsiyonel"
                     />
                   </div>
-                  <div className="space-y-2 col-span-2">
+                  <div className="space-y-2 sm:col-span-2">
                     <Label>Stok Adedi</Label>
                     <Input 
                       type="number" 
@@ -1154,7 +1154,7 @@ export default function MenuPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between border p-3 rounded-lg">
+                <div className="flex items-center justify-between gap-3 border p-3 rounded-lg">
                   <Label>Satışa Açık</Label>
                   <Switch 
                     checked={productForm.isAvailable} 
@@ -1162,7 +1162,7 @@ export default function MenuPage() {
                   />
                 </div>
 
-                <div className="flex items-center justify-between border p-3 rounded-lg">
+                <div className="flex items-center justify-between gap-3 border p-3 rounded-lg">
                   <Label>Şefin Önerisi</Label>
                   <Switch 
                     checked={productForm.isChefRecommended} 
@@ -1170,7 +1170,7 @@ export default function MenuPage() {
                   />
                 </div>
 
-                <div className="flex items-center justify-between border p-3 rounded-lg">
+                <div className="flex items-center justify-between gap-3 border p-3 rounded-lg">
                   <Label>Mutfak Hazırlığı Gerektirir</Label>
                   <Switch 
                     checked={productForm.requiresPreparation} 
@@ -1180,7 +1180,7 @@ export default function MenuPage() {
 
               </div>
 
-              <div className="space-y-4">
+              <div className="space-y-4 min-w-0">
                 <div className="space-y-2">
                   <Label>Açıklama</Label>
                   <Textarea 
@@ -1250,8 +1250,9 @@ export default function MenuPage() {
                       <span className="text-[11px] text-muted-foreground">Kategori seçin, öneriler ona göre sıralanır</span>
                     )}
                   </div>
-                  <div className="flex flex-col sm:flex-row gap-2">
+                  <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2">
                     <Input 
+                      className="sm:flex-1 sm:min-w-[160px]"
                       value={imageSearch}
                       onChange={e => setImageSearch(e.target.value)}
                       placeholder="Örn: Su, Latte, Cheesecake"
@@ -1281,7 +1282,7 @@ export default function MenuPage() {
                   </div>
                   {imageCandidates.length > 0 ? (
                     <>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
                         {imageCandidates.slice(0, imageResultCount).map((candidate) => (
                           <button
                             key={candidate.url}
@@ -1390,7 +1391,7 @@ export default function MenuPage() {
             </div>
           </div>
 
-          <DialogFooter className="px-6 py-4 border-t bg-background shrink-0">
+          <DialogFooter className="px-4 sm:px-6 py-4 border-t bg-background shrink-0 gap-2">
             <Button type="button" variant="outline" onClick={() => setIsProductDialogOpen(false)}>İptal</Button>
             <Button type="submit">Kaydet</Button>
           </DialogFooter>

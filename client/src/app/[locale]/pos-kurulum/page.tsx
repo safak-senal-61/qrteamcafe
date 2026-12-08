@@ -80,13 +80,13 @@ const steps: Step[] = [
     icon: <ServerCog className="h-5 w-5" />,
     title: 'Köprüyü restoran bilgisayarına kur',
     summary:
-      'Köprü qrders sunucusunda değil, kasadaki bilgisayarda çalışır. Node.js 18 veya üzeri gerekir, ek bağımlılık yoktur.',
+      'Köprü qrders sunucusunda değil, kasadaki bilgisayarda çalışır. Node.js kurmanız gerekmez; GitHub Releases sayfasındaki tek dosyalık uygulamayı indirmeniz yeterlidir.',
     image: '/pos-kurulum/adim-4-kopru-kurulum.png',
     imageAlt: 'Terminalde köprü servisinin başlatılması ve yapılandırma dosyası',
     bullets: [
       'Hangi bilgisayar: POS cihazıyla aynı ağa bağlı kasa veya yönetim bilgisayarı.',
-      'Repo içindeki pos-bridge klasörünü bu bilgisayara kopyalayın (örn. C:\qrders-pos-bridge).',
-      'Windows: baslat.bat dosyasına çift tıklayın. macOS/Linux: baslat.command dosyasını çalıştırın.',
+      'GitHub Releases sayfasından işletim sisteminize uygun dosyayı indirin (Windows için qrders-pos-bridge-windows-x64.exe). Node.js gerekmez.',
+      'Dosyaya çift tıklayın; pencere açık kaldığı sürece köprü çalışır. Gerçek cihaz için bridge.config.json dosyasını exe ile aynı klasöre koyun.',
       'İlk çalıştırmada bridge.config.json oluşur; adapter, deviceHost, devicePort ve terminalId alanlarını doldurun.',
       'Bilgisayar her açıldığında çalışması için Görev Zamanlayıcı (Windows) veya launchd (macOS) ile otomatik başlatın.',
     ],
@@ -128,7 +128,7 @@ const requirements = [
   'POS cihazı ve köprünün çalışacağı bilgisayar aynı ağda olmalı.',
   'Cihazda ECR / entegrasyon modu açık olmalı.',
   'Cihaza sabit IP verilmiş olmalı.',
-  'Bilgisayarda Node.js 18 veya üzeri kurulu olmalı.',
+  'Bilgisayarda Node.js gerekmez (tek dosyalık köprü uygulaması kullanılır).',
   'Cihazın bağlı olduğu bankanın protokol dokümanı elinizde olmalı.',
 ];
 
@@ -292,12 +292,12 @@ export default function PosKurulumPage() {
           <p className="text-sm text-slate-600 dark:text-slate-400">
             Köprü, projedeki pos-bridge klasöründe yer alır ve web sunucusunda değil, işletmenin
             kendi bilgisayarında çalışır. Bu bilgisayar POS cihazıyla aynı ağda olmalıdır. Köprü
-            yalnızca 127.0.0.1 adresinde dinlediği için internetten erişilemez. Node.js 18 veya
-            üzeri gerekir, ek paket kurulumu yapılmaz.
+            yalnızca 127.0.0.1 adresinde dinlediği için internetten erişilemez. Tek dosyalık
+            uygulama olarak indirilir; Node.js kurulumu gerekmez.
           </p>
           <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
-            Windows: pos-bridge klasöründeki baslat.bat dosyasına çift tıklayın. İlk açılışta
-            bridge.config.json oluşur, Not Defteri ile düzenleyip dosyayı tekrar çalıştırın.
+            Windows: indirdiğiniz qrders-pos-bridge-windows-x64.exe dosyasına çift tıklayın.
+            Cihaz ayarları için bridge.config.json dosyasını exe ile aynı klasöre koyup Not Defteri ile düzenleyin.
           </p>
           <pre className="overflow-x-auto rounded-lg bg-slate-900 p-4 text-sm text-slate-100">
 {`# macOS / Linux

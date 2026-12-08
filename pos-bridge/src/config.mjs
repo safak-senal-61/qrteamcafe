@@ -28,7 +28,8 @@ const DEFAULTS = {
 };
 
 function readConfigFile() {
-  const paths = [resolve(root, 'bridge.config.json'), resolve(process.cwd(), 'bridge.config.json')];
+  const exeDir = dirname(process.execPath); // tek dosyalı (Node.js gerektirmeyen) sürümde exe'nin yanı
+  const paths = [resolve(exeDir, 'bridge.config.json'), resolve(root, 'bridge.config.json'), resolve(process.cwd(), 'bridge.config.json')];
   for (const path of paths) {
     if (!existsSync(path)) continue;
     try {

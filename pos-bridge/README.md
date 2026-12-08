@@ -16,7 +16,19 @@ işletme kendi bilgisayarında bir kez kurar. Sunucu tarafında ek kurulum gerek
 
 ## Kurulum
 
-Restoran bilgisayarında Node.js 18 veya üzeri gerekir (https://nodejs.org).
+### Node.js kurmadan (önerilen)
+
+GitHub Releases sayfasından işletim sisteminize uygun tek dosyayı indirin
+(`qrders-pos-bridge-windows-x64.exe`, `-macos-arm64`, `-macos-x64`, `-linux-x64`).
+Node.js kurulumu gerekmez. Dosyaya çift tıklayın; simülatör modunda hemen çalışır.
+Gerçek cihaz için `bridge.config.json` dosyasını (örnek dosyadan kopyalayın)
+exe ile aynı klasöre koyun.
+
+Bu dosyalar `pos-bridge-v*` etiketi atıldığında GitHub Actions ile otomatik üretilir.
+
+### Node.js ile
+
+Node.js 18 veya üzeri gerekir (https://nodejs.org).
 
 ### Windows
 

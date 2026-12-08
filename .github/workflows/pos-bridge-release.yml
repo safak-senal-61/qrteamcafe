@@ -1,0 +1,37 @@
+name: POS Bridge Release
+
+on:
+  push:
+    tags:
+      - "pos-bridge-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pos-bridge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Build standalone binaries
+        run: |
+          mkdir -p dist
+          bun build --compile --target=bun-windows-x64 src/index.mjs --outfile dist/qrders-pos-bridge-windows-x64.exe
+          bun build --compile --target=bun-darwin-arm64 src/index.mjs --outfile dist/qrders-pos-bridge-macos-arm64
+          bun build --compile --target=bun-darwin-x64 src/index.mjs --outfile dist/qrders-pos-bridge-macos-x64
+          bun build --compile --target=bun-linux-x64 src/index.mjs --outfile dist/qrders-pos-bridge-linux-x64
+          cp bridge.config.example.json dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pos-bridge
+          path: pos-bridge/dist/*
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: pos-bridge/dist/*
