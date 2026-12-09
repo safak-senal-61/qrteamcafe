@@ -4,6 +4,7 @@ import { requireAuth, requireCafeAdmin, signToken, verifyToken } from '../auth';
 import { HttpError, type AppEnv } from '../env';
 import { DurableAgentClient } from '../payments/agent';
 import { hashAgentToken, maskAgentToken, resolveAgentTokenStore } from '../payments/agentToken';
+import { cloudProvider, loadCloudSettings } from '../payments/providers/cloud';
 import {
   publicConfigView,
   resolvePosConfigStore,
@@ -210,7 +211,7 @@ payments.delete('/pos/terminals/:id', requireAuth, requireCafeAdmin, async (c) =
   return c.json({ ok: true });
 });
 
-const POS_ADAPTERS = ['simulator', 'manual', 'pax', 'ingenico', 'gmp3'] as const;
+const POS_ADAPTERS = ['simulator', 'manual', 'pax', 'ingenico', 'gmp3', 'cloud'] as const;
 
 /** Panelde sekmeler hâlinde gösterilen entegrasyon ayarları. */
 payments.get('/pos/configs', requireAuth, requireCafeAdmin, async (c) => {
@@ -247,6 +248,86 @@ payments.put('/pos/configs/:adapter', requireAuth, requireCafeAdmin, async (c) =
 
   const saved = (await store.load(c.env, cafeId))[adapter] ?? {};
   return c.json({ ok: true, config: await publicConfigView(c.env, saved) });
+});
+
+/**
+ * Sağlayıcı bulut API'si webhook'u. Sağlayıcı panelinde bildirim adresi olarak
+ * `https://api.qrders.com.tr/payments/webhook/cloud?cafeId=<isletme>&secret=<gizli>`
+ * girilir. İmza gizli anahtarı panelde tanımlıysa doğrulanır.
+ */
+payments.post('/payments/webhook/cloud', async (c) => {
+  await ensurePaymentSchema(c.env);
+  const store = new PgPaymentStore(c.env);
+  const ctx: ProviderContext = {
+    env: c.env,
+    store,
+    agent: new DurableAgentClient(c.env),
+  };
+
+  // İşletme kimliği sorgu dizesinde ya da gövdede olabilir.
+  const request = c.req.raw.clone();
+  const event = cloudProvider.verifyWebhook
+    ? await cloudProvider.verifyWebhook(request, ctx)
+    : null;
+  if (!event) return c.json({ ok: true, ignored: true });
+
+  const cafeId = new URL(c.req.url).searchParams.get('cafeId')!;
+  const attempt = await store.findAttemptByReference(cafeId, event.attemptReference);
+  if (!attempt) return c.json({ ok: true, ignored: true });
+
+  const terminal = ['approved', 'declined', 'cancelled'].includes(event.status);
+  await store.updateAttempt(attempt.id, {
+    status: event.status as any,
+    responseCode: event.responseCode ?? attempt.responseCode,
+    authCode: event.authCode ?? attempt.authCode,
+    message: event.message ?? attempt.message,
+    raw: event.raw,
+    decidedAt: terminal ? new Date().toISOString() : attempt.decidedAt,
+  });
+  await store.addEvent(attempt.id, 'cloud_webhook', {
+    status: event.status,
+    responseCode: event.responseCode ?? null,
+  });
+
+  return c.json({ ok: true });
+});
+
+/**
+ * Bulut API ayarlarını kaydetmeden önce dener: alanlar tam mı, sağlayıcı
+ * sunucusu ayakta mı. Gerçek bir sepet oluşturmaz, para hareketi yaratmaz.
+ */
+payments.post('/pos/configs/cloud/test', requireAuth, requireCafeAdmin, async (c) => {
+  const auth = c.get('auth')!;
+  const cafeId = auth.cafeId;
+  if (!cafeId) throw new HttpError(400, 'cafeId gerekli');
+
+  const ctx = ctxFor(c);
+  const settings = await loadCloudSettings(ctx, cafeId);
+
+  try {
+    const res = await fetch(settings.baseUrl, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        [settings.apiKeyHeader]: settings.apiKey,
+        [settings.secretHeader]: settings.secret,
+      },
+      signal: AbortSignal.timeout(10_000),
+    });
+    return c.json({
+      ok: true,
+      reachable: true,
+      httpStatus: res.status,
+      baseUrl: settings.baseUrl,
+    });
+  } catch (error: any) {
+    return c.json({
+      ok: false,
+      reachable: false,
+      detail: `Sağlayıcı sunucusuna ulaşılamadı: ${error?.message ?? 'ağ hatası'}`,
+      baseUrl: settings.baseUrl,
+    });
+  }
 });
 
 const AGENT_TOKEN_DAYS = 7;

@@ -202,7 +202,7 @@ async function manualDecide(orderId,approved){
   const m=await api('/api/manual/pending');renderManual((m&&m.pending)||[]);
 }
 $('form').onsubmit=async e=>{e.preventDefault();const r=await api('/api/settings',{adapter:$('adapter').value,deviceHost:$('deviceHost').value.trim(),devicePort:$('devicePort').value,terminalId:$('terminalId').value.trim(),merchantId:$('merchantId').value.trim()});say('saveMsg',r.ok?'Ayarlar kaydedildi.':(r.message||'Kaydedilemedi.'),r.ok)};
-$('auto').onchange=async()=>{const r=await api('/api/autostart',{enabled:$('auto').checked});say('autoMsg',r.ok?($('auto').checked?'Bilgisayar açıldığında otomatik başlayacak.':'Otomatik başlatma kapatıldı.'):'Ayar değiştirilemedi.',r.ok);if(!r.ok)$('auto').checked=!$('auto').checked};
+$('auto').onchange=async()=>{const r=await api('/api/autostart',{enabled:$('auto').checked});const extra=r.ok&&$('auto').checked&&r.autostart&&r.autostart.method==='startup-folder'?' Başlangıç klasörüne kısayol yazıldı.':'';say('autoMsg',r.ok?(($('auto').checked?'Bilgisayar açıldığında otomatik başlayacak.':'Otomatik başlatma kapatıldı.')+extra):'Ayar değiştirilemedi.',r.ok);if(!r.ok)$('auto').checked=!$('auto').checked};
 $('probe').onclick=async()=>{say('probeMsg','Test ediliyor...',true);const r=await api('/probe',{});say('probeMsg',r.ok?'Cihaza ulaşıldı.':(r.message||'Cihaza ulaşılamadı.'),r.ok);$('probeInfo').textContent=r.ok?'Cihaz yanıt veriyor.':'Cihaz IP adresini ve portu kontrol edin.'};
 function renderCloud(c){
   if(!c){$('cloudInfo').textContent='Durum: bilgi yok.';return}

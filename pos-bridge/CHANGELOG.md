@@ -1,3 +1,10 @@
+## 1.7.0
+- Otomatik başlatma düzeltildi: açılış kaydı artık yalnızca ilk kurulumda değil her açılışta doğrulanıp onarılıyor. Güncelleme sonrası exe yolu değişse ya da kayıt silinse bile köprü bilgisayar açıldığında kendiliğinden başlıyor.
+- Windows'ta kayıt yazılamazsa Başlangıç klasörüne kısayol (`QRders POS Koprusu.lnk`) yazılarak ikinci bir yol denendi; iki yöntem aynı anda kullanılmıyor, çift başlatma olmuyor.
+- Otomatik başlatma tercihi `bridge.config.json` içinde `autostart` olarak saklanıyor; arka planda (`--background`) başlatmalarda da uygulanıyor.
+- `GET /api/status` yeni `autostartDetail` alanı döner: kayıtta yazan tam komut ve beklenen komut.
+- `POST /api/autostart` yalnızca kaydı yazmakla kalmıyor, sonucu okuyup doğruluyor.
+
 ## 1.6.0
 - Bulut ajanı: köprü ayarlarda açıldığında sunucuya kendisi WebSocket ile bağlanır (`wss://api.qrders.com.tr/pos/agent/ws`), panelden gelen ödemeyi adaptöre iletir ve sonucu aynı soketten döner. Köprü gelen port açmaz.
 - Bağlantı koparsa 1→60 saniye arası üstel geri çekilme (+%20 sapma) ile yeniden dener; `pong`/`hello` ile canlılık bildirir.

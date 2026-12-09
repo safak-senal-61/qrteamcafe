@@ -49,7 +49,7 @@ interface FieldDef {
 }
 
 interface TabDef {
-  id: 'pax' | 'ingenico' | 'gmp3' | 'manual' | 'simulator';
+  id: 'cloud' | 'pax' | 'ingenico' | 'gmp3' | 'manual' | 'simulator';
   label: string;
   short: string;
   tier: string;
@@ -88,7 +88,63 @@ const BRIDGE_FIELDS: FieldDef[] = [
   },
 ];
 
+
+const CLOUD_FIELDS: FieldDef[] = [
+  {
+    key: 'baseUrl',
+    label: 'API adresi',
+    placeholder: 'https://odealapp.com/api/v1',
+    hint: 'Test ortamı için https://stage.odealapp.com/api/v1, canlı için https://odealapp.com/api/v1.',
+  },
+  { key: 'merchantId', label: 'İşyeri numarası', placeholder: 'Üye işyeri no' },
+  { key: 'terminalId', label: 'Terminal numarası', placeholder: 'Varsa terminal no' },
+  {
+    key: 'apiKey',
+    label: 'API anahtarı',
+    type: 'password',
+    hint: 'Sağlayıcı portalından alınır. Şifreli saklanır, kaydettikten sonra yalnızca son dört karakteri görünür.',
+  },
+  {
+    key: 'secret',
+    label: 'Gizli anahtar (secret)',
+    type: 'password',
+    hint: 'API anahtarıyla birlikte verilen ikinci anahtar. İkisi birlikte her istekte başlık olarak gönderilir.',
+  },
+  {
+    key: 'webhookSecret',
+    label: 'Webhook gizli anahtarı',
+    type: 'password',
+    hint: 'Boş bırakılırsa gelen bildirimler imza kontrolü yapılmadan kabul edilir.',
+  },
+  {
+    key: 'apiKeyHeader',
+    label: 'API anahtarı başlık adı',
+    placeholder: 'api-key',
+    hint: 'Sağlayıcı dokümanındaki başlık adı; Ödeal için varsayılan api-key.',
+  },
+  {
+    key: 'secretHeader',
+    label: 'Gizli anahtar başlık adı',
+    placeholder: 'secret',
+    hint: 'Sağlayıcı dokümanındaki başlık adı; Ödeal için varsayılan secret.',
+  },
+  { key: 'createPath', label: 'Sepet oluşturma yolu', placeholder: '/basket' },
+  { key: 'statusPath', label: 'Durum sorgu yolu', placeholder: '/basket/{id}' },
+  { key: 'refundPath', label: 'İade yolu', placeholder: '/refund' },
+];
+
 const TABS: TabDef[] = [
+  {
+    id: 'cloud',
+    label: 'Bulut API (Ödeal ve benzeri)',
+    short: 'Bulut API',
+    tier: 'Seviye 1 · sağlayıcı sunucusu',
+    description:
+      'Tutar sağlayıcının sunucusuna gönderilir, sağlayıcı bunu kasadaki cihaza iletir. Kasa bilgisayarı ve köprü gerekmez.',
+    fields: CLOUD_FIELDS,
+    note:
+      'Ödeme başlatma, durum sorgulama ve iade bu sekmedeki ayarlarla sunucudan yapılır. Sağlayıcı panelinde webhook adresi olarak https://api.qrders.com.tr/payments/webhook/cloud?cafeId=<işletme>&secret=<gizli anahtar> tanımlanmalı. Uç yollar ve başlık adları sağlayıcı sözleşmesine göre girilir.',
+  },
   {
     id: 'pax',
     label: 'PAX POSLink',
@@ -342,6 +398,28 @@ export default function PosIntegrationPage() {
     setBridgeStatus('unknown');
     setDeviceStatus('unknown');
 
+    if (activeTab === 'cloud') {
+      try {
+        const res = await api.post('/pos/configs/cloud/test');
+        const data = res.data ?? {};
+        if (data.reachable) {
+          setDeviceStatus('online');
+          toast.success(`Sağlayıcı sunucusuna ulaşıldı (HTTP ${data.httpStatus ?? 200}).`);
+        } else {
+          setDeviceStatus('offline');
+          toast.error(data.detail || 'Sağlayıcı sunucusuna ulaşılamadı.');
+        }
+      } catch (error: any) {
+        setDeviceStatus('offline');
+        toast.error(
+          error?.response?.data?.message ?? 'Ayarlar eksik ya da sağlayıcıya ulaşılamadı.',
+        );
+      } finally {
+        setTesting(false);
+      }
+      return;
+    }
+
     try {
       const healthRes = await fetch(`${bridgeBase()}/health`);
       if (!healthRes.ok) throw new Error(`Köprü HTTP ${healthRes.status}`);
@@ -384,6 +462,45 @@ export default function PosIntegrationPage() {
 
     setSending(true);
     setLastResult(null);
+
+    if (activeTab === 'cloud') {
+      try {
+        const created = await api.post('/payments/attempts', { amount: value });
+        let attempt = created.data?.attempt ?? null;
+        if (!attempt) throw new Error('Sunucu ödeme denemesi açmadı.');
+
+        for (let i = 0; i < 5 && attempt.status === 'pending'; i += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+          const polled = await api.post(`/payments/attempts/${attempt.id}/status`);
+          attempt = polled.data?.attempt ?? attempt;
+        }
+
+        if (attempt.status === 'approved') {
+          setLastResult(
+            `Onaylandı · kod ${attempt.responseCode || '-'}${
+              attempt.authCode ? ` · işlem no ${attempt.authCode}` : ''
+            }`,
+          );
+          toast.success('Ödeme sağlayıcıdan onaylandı.');
+        } else if (attempt.status === 'pending') {
+          setLastResult('Bekliyor · müşteri cihazda işlemi tamamlamalı.');
+          toast.message?.('Ödeme beklemede; sonuç geldiğinde durumu yeniden sorgulayın.');
+        } else {
+          setLastResult(
+            `Reddedildi · kod ${attempt.responseCode || '-'} ${attempt.message || ''}`.trim(),
+          );
+          toast.error('Ödeme onaylanmadı.');
+        }
+      } catch (error: any) {
+        const message =
+          error?.response?.data?.message ?? (error instanceof Error ? error.message : 'Hata');
+        setLastResult(`Hata · ${message}`);
+        toast.error('Bulut API ödemesi başlatılamadı.');
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
 
     try {
       const res = await fetch(`${bridgeBase()}/pay`, {
@@ -597,6 +714,11 @@ export default function PosIntegrationPage() {
             </div>
           </div>
 
+          {activeTab === 'cloud' ? (
+            <p className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-muted-foreground">
+              Bu yöntem sunucu üzerinden çalışır; kasa bilgisayarındaki köprü kullanılmaz.
+            </p>
+          ) : (
           <div className="space-y-1.5">
             <Label htmlFor="pos-bridge">Yerel köprü adresi</Label>
             <Input
@@ -610,6 +732,7 @@ export default function PosIntegrationPage() {
               bağlanıyorsanız bu adresi değiştirmeyin.
             </p>
           </div>
+          )}
         </CardContent>
       </Card>
 

@@ -8,6 +8,8 @@ import {
 } from '../src/payments/registry';
 import { manualProvider, MANUAL_EXPIRE_MS } from '../src/payments/providers/manual';
 import { bridgeProvider } from '../src/payments/providers/bridge';
+import { interpretCloudResponse } from '../src/payments/providers/cloud';
+import { MemoryPosConfigStore, setPosConfigStoreFactory } from '../src/payments/posConfigs';
 import { reconcilePendingPayments } from '../src/payments/reconcile';
 import type {
   AgentClient,
@@ -143,7 +145,9 @@ test('adaptör eşlemesi: manuel sunucuda, protokol adaptörleri köprüde', () 
   assert.equal(selectProvider({ posEnabled: true, posAdapter: 'pax' }).provider.id, 'bridge');
   assert.equal(selectProvider({ posEnabled: true, posAdapter: 'gmp3' }).provider.id, 'bridge');
   assert.throws(() => selectProvider({ posEnabled: false }), /kapalı/);
-  assert.throws(() => selectProvider({ posEnabled: true, posAdapter: 'odeal' }), /Ödeal/);
+  assert.equal(selectProvider({ posEnabled: true, posAdapter: 'cloud' }).provider.id, 'cloud');
+  assert.equal(selectProvider({ posEnabled: true, posAdapter: 'odeal' }).adapter, 'cloud');
+  assert.throws(() => selectProvider({ posEnabled: true, posAdapter: 'yok' }), /Bilinmeyen/);
 });
 
 test('manuel ödeme: pending açılır, onaylanınca approved olur', async () => {
@@ -255,4 +259,85 @@ test('manuel sağlayıcı yazılımdan iadeyi desteklemez', async () => {
   assert.equal(result.supported, false);
   assert.match(result.message ?? '', /cihazdan/i);
   assert.equal(bridgeProvider.supportsRefundFromSoftware, false);
+});
+
+test('bulut API yanıtı: onay, red ve bekleyen durumları doğru eşlenir', () => {
+  const ok = interpretCloudResponse({ data: { id: 'b-1', status: 'SUCCESS', authCode: 'A1' } });
+  assert.equal(ok.status, 'approved');
+  assert.equal(ok.reference, 'b-1');
+  assert.equal(ok.authCode, 'A1');
+
+  const declined = interpretCloudResponse({ status: 'failed', message: 'Yetersiz bakiye' });
+  assert.equal(declined.status, 'declined');
+  assert.equal(declined.message, 'Yetersiz bakiye');
+
+  const pending = interpretCloudResponse({ data: { basketId: 'b-2', status: 'WAITING' } });
+  assert.equal(pending.status, 'pending');
+  assert.equal(pending.reference, 'b-2');
+});
+
+test('bulut API: ayarlar eksikse yönlendirici hata verir', async () => {
+  const store = new MemoryStore();
+  setPosConfigStoreFactory(() => new MemoryPosConfigStore());
+  const ctx = makeCtx(store);
+  let error: any = null;
+  try {
+    await initiatePayment(
+      { cafeId: 'c1', amount: 10, orderId: 'o-cloud' },
+      ctx,
+      { posEnabled: true, posAdapter: 'cloud' },
+    );
+  } catch (e) {
+    error = e;
+  } finally {
+    setPosConfigStoreFactory(null);
+  }
+  assert.ok(error);
+  assert.match(String(error.message), /Bulut API ayarları eksik/);
+});
+
+test('bulut API: sepet oluşturur, yanıtı denemeye yazar', async () => {
+  const store = new MemoryStore();
+  const configs = new MemoryPosConfigStore();
+  setPosConfigStoreFactory(() => configs);
+  const calls: Array<{ url: string; headers: Record<string, string>; body: any }> = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: any, init: any) => {
+    calls.push({
+      url: String(url),
+      headers: init.headers,
+      body: init.body ? JSON.parse(init.body) : null,
+    });
+    return new Response(
+      JSON.stringify({ data: { id: 'odeal-1', status: 'SUCCESS', authCode: 'X9' } }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }) as typeof fetch;
+
+  try {
+    await configs.save({} as Env, 'c9', 'cloud', {
+      baseUrl: 'https://example.test/api/v1/',
+      merchantId: 'M1',
+      terminalId: 'T1',
+      apiKey: 'key-1',
+      secret: 'sec-1',
+    });
+    const ctx = makeCtx(store);
+    const { attempt } = await initiatePayment(
+      { cafeId: 'c9', amount: 42.5, orderId: 'o9' },
+      ctx,
+      { posEnabled: true, posAdapter: 'odeal' },
+    );
+    assert.equal(attempt.status, 'approved');
+    assert.equal(attempt.reference, 'odeal-1');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, 'https://example.test/api/v1/basket');
+    assert.equal(calls[0].headers['api-key'], 'key-1');
+    assert.equal(calls[0].headers.secret, 'sec-1');
+    assert.equal(calls[0].body.amount, 42.5);
+    assert.equal(calls[0].body.merchantId, 'M1');
+  } finally {
+    globalThis.fetch = originalFetch;
+    setPosConfigStoreFactory(null);
+  }
 });

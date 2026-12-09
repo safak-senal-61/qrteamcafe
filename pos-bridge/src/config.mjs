@@ -31,6 +31,8 @@ const DEFAULTS = {
   cafeId: '',
   /** Panelden alınan ajan anahtarı; ayar sayfasında maskelenir. */
   cloudToken: '',
+  /** Bilgisayar açıldığında köprü kendiliğinden başlasın mı. */
+  autostart: true,
   /** Panelin çağrı yapabileceği kaynaklar. */
   allowedOrigins: [
     'https://qrders.com.tr',
@@ -96,6 +98,7 @@ const EDITABLE = {
   cloudUrl: (v) => (/^wss?:\/\/[^\s]{4,200}$/i.test(String(v ?? '').trim()) ? String(v).trim() : undefined),
   cafeId: (v) => (/^[A-Za-z0-9_-]{1,64}$/.test(String(v ?? '').trim()) ? String(v).trim() : undefined),
   cloudToken: (v) => String(v ?? '').slice(0, 4096),
+  autostart: (v) => Boolean(v === true || v === 'true' || v === 1 || v === '1'),
 };
 
 /** Ajan anahtarının yalnızca son dört karakteri gösterilir. */

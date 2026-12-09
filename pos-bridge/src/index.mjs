@@ -2,7 +2,7 @@ import http from 'node:http';
 import { config, saveSettings, maskToken, isCompiled } from './config.mjs';
 import { renderUi } from './ui.mjs';
 import { checkForUpdate, applyUpdate, getUpdateState, cleanupOldBinary } from './updater.mjs';
-import { autostartStatus, setAutostart, openBrowser } from './system.mjs';
+import { autostartDetail, autostartStatus, ensureAutostart, setAutostart, openBrowser } from './system.mjs';
 import { simulator } from './adapters/simulator.mjs';
 import { pax } from './adapters/pax.mjs';
 import { ingenico } from './adapters/ingenico.mjs';
@@ -19,7 +19,7 @@ const ADAPTERS = {
   gmp3,
 };
 
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
 const afterUpdate = process.argv.includes('--after-update');
 let bindAttempts = 0;
 const recent = [];
@@ -186,6 +186,7 @@ async function handleUi(req, res) {
       },
       cloud: cloudStatus(),
       autostart: await autostartStatus(),
+      autostartDetail: await autostartDetail(),
       stopped: bridgeStopped,
       error: bridgeError,
       listenPort: config.listenPort,
@@ -210,7 +211,11 @@ async function handleUi(req, res) {
 
   if (req.method === 'POST' && url.pathname === '/api/autostart') {
     const body = await readBody(req).catch(() => ({}));
-    json(res, 200, { ok: await setAutostart(Boolean(body.enabled)) }, origin);
+    const enabled = Boolean(body.enabled);
+    const ok = await setAutostart(enabled);
+    // Tercih dosyaya yazılır; sonraki açılışlarda bu tercih uygulanır.
+    if (ok) saveSettings({ autostart: enabled });
+    json(res, 200, { ok, autostart: await autostartDetail() }, origin);
     return;
   }
 
@@ -492,12 +497,17 @@ const onListening = async () => {
   if (!isCompiled) return;
   cleanupOldBinary();
   const background = process.argv.includes('--background');
-  if (!background) {
-    // İlk kurulumda bilgisayarla birlikte başlamayı açar ve yönetim sayfasını gösterir.
-    const status = await autostartStatus();
-    if (status.supported && !status.enabled) await setAutostart(true);
-    openBrowser(uiUrl());
+
+  // Otomatik başlatma her açılışta onarılır: güncellemeden sonra exe yolu
+  // değişse ya da kayıt silinse bile bir sonraki açılışta geri yazılır.
+  if (config.autostart !== false) {
+    const status = await ensureAutostart();
+    if (!status.enabled) {
+      console.error('Otomatik başlatma yazılamadı; ayar sayfasından yeniden deneyin.');
+    }
   }
+
+  if (!background) openBrowser(uiUrl());
 };
 
 uiServer.once('listening', onListening);

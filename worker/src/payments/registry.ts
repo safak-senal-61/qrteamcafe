@@ -1,5 +1,6 @@
 import { HttpError } from '../env';
 import { bridgeProvider } from './providers/bridge';
+import { cloudProvider } from './providers/cloud';
 import { manualProvider } from './providers/manual';
 import type {
   InitiateInput,
@@ -8,11 +9,12 @@ import type {
   ProviderContext,
 } from './types';
 
-export type ProviderId = 'manual' | 'bridge';
+export type ProviderId = 'manual' | 'bridge' | 'cloud';
 
 const PROVIDERS: Record<ProviderId, PaymentProvider> = {
   manual: manualProvider,
   bridge: bridgeProvider,
+  cloud: cloudProvider,
 };
 
 export function getProvider(id: string): PaymentProvider | null {
@@ -37,11 +39,9 @@ export function selectProvider(cafe: any): { provider: PaymentProvider; adapter:
   if (adapter === 'pax' || adapter === 'ingenico' || adapter === 'gmp3' || adapter === 'simulator') {
     return { provider: bridgeProvider, adapter };
   }
-  if (adapter === 'odeal') {
-    throw new HttpError(
-      501,
-      'Ödeal bulut API adaptörü iş ortağı sözleşmesi netleşince eklenecek; şimdilik manuel onay kullanın',
-    );
+  // Seviye 1: sağlayıcı bulut API'si (Ödeal vb.). Kasa bilgisayarı gerekmez.
+  if (adapter === 'cloud' || adapter === 'odeal') {
+    return { provider: cloudProvider, adapter: 'cloud' };
   }
   throw new HttpError(400, `Bilinmeyen adaptör: ${adapter}`);
 }
