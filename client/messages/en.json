@@ -409,7 +409,24 @@
         "cto": "CTO",
         "productManager": "Product Manager",
         "designLead": "Design Lead"
+      },
+      "note": "qrders runs on a small team. From setup to training, from support to product work you talk to the same people; your problem gets solved at the desk of the team that built it, not in a call centre.",
+      "members": {
+        "safak": {
+          "role": "Founder",
+          "bio": "Leads the product and platform side. He builds the flow from menu to kitchen together with feedback from the field."
+        },
+        "furkan": {
+          "role": "Co-Founder",
+          "bio": "Works alongside businesses, running setup, staff training and the day-to-day move of operations onto qrders."
+        }
       }
+    },
+    "quote": {
+      "text": "A good menu only makes sense",
+      "highlight": "with the right service flow.",
+      "label": "Field note",
+      "source": "We tune every setup to the rhythm of the kitchen and the floor. If the technology stays invisible, it is doing its job."
     }
   },
   "FeaturesPage": {
@@ -454,10 +471,28 @@
       "accounting": "Accounting"
     },
     "items": {
-      "pos": ["Micros", "Simpra", "Omni", "Vectron"],
-      "payment": ["Iyzico", "Stripe", "PayTR", "Garanti Virtual POS"],
-      "delivery": ["Yemeksepeti", "GetirYemek", "Trendyol Yemek"],
-      "accounting": ["Paraşüt", "Logo", "Mikro"]
+      "pos": [
+        "Micros",
+        "Simpra",
+        "Omni",
+        "Vectron"
+      ],
+      "payment": [
+        "Iyzico",
+        "Stripe",
+        "PayTR",
+        "Garanti Virtual POS"
+      ],
+      "delivery": [
+        "Yemeksepeti",
+        "GetirYemek",
+        "Trendyol Yemek"
+      ],
+      "accounting": [
+        "Paraşüt",
+        "Logo",
+        "Mikro"
+      ]
     }
   },
   "RoadmapPage": {
@@ -473,22 +508,38 @@
       "q1_2026": {
         "quarter": "2026 Q1",
         "title": "Inception",
-        "items": ["QR Menu Launch", "Basic Admin Panel", "Multi-Language Support"]
+        "items": [
+          "QR Menu Launch",
+          "Basic Admin Panel",
+          "Multi-Language Support"
+        ]
       },
       "q2_2026": {
         "quarter": "2026 Q2",
         "title": "Growth",
-        "items": ["POS Integrations", "Stock Tracking Module", "Waiter Call System"]
+        "items": [
+          "POS Integrations",
+          "Stock Tracking Module",
+          "Waiter Call System"
+        ]
       },
       "q3_2026": {
         "quarter": "2026 Q3",
         "title": "Expansion",
-        "items": ["AI Powered Recommendations", "Loyalty Program", "Mobile App"]
+        "items": [
+          "AI Powered Recommendations",
+          "Loyalty Program",
+          "Mobile App"
+        ]
       },
       "q4_2026": {
         "quarter": "2026 Q4",
         "title": "Global",
-        "items": ["International Expansion", "Marketplace Integration", "Advanced API"]
+        "items": [
+          "International Expansion",
+          "Marketplace Integration",
+          "Advanced API"
+        ]
       }
     }
   },

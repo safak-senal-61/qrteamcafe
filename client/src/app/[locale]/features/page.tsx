@@ -14,6 +14,7 @@ import {
   LayoutList,
 } from 'lucide-react';
 import PublicHeader from '@/components/public-header';
+import ScrollFX from '@/components/motion/scroll-fx';
 
 export default function FeaturesPage() {
   const t = useTranslations('FeaturesPage');
@@ -31,6 +32,7 @@ export default function FeaturesPage() {
   return (
     <div className="qrd-page">
       <PublicHeader />
+      <ScrollFX variant="page" />
 
       <main>
         <section className="qrd-wrap qrd-hero">

@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import IyzipayForm from '@/components/IyzipayForm';
 import PublicHeader from '@/components/public-header';
+import ScrollFX from '@/components/motion/scroll-fx';
 import AddressAutocomplete from '@/components/ui/AddressAutocomplete';
 import { TURKEY_CITIES } from '@/lib/cities';
 
@@ -279,6 +280,7 @@ export default function PricingPage() {
   return (
     <div className="qrd-page">
       <PublicHeader />
+      <ScrollFX variant="page" />
       <main>
         <section className="qrd-wrap qrd-hero" style={{ alignItems: 'end' }}>
           <div>
