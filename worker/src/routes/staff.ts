@@ -3,7 +3,8 @@ import { compare, hash } from 'bcryptjs';
 import { getSql, camelize } from '../db';
 import { signToken, requireAuth } from '../auth';
 import { HttpError, type AppEnv } from '../env';
-import { sendEmail, escapeHtml } from '../email';
+import { sendEmail, escapeHtml, mailFrom } from '../email';
+import { mailIdentityForAdmin, type MailIdentity } from '../mail-identity';
 
 /**
  * Personel (garson, kasiyer, mutfak) yönetimi.
@@ -30,7 +31,7 @@ function publicWaiter(row: any) {
   return rest;
 }
 
-function invitationHtml(cafeName: string, role: string, link: string) {
+function invitationHtml(cafeName: string, role: string, link: string, replyTo: string) {
   const roleName = role === 'KITCHEN' ? 'Mutfak Personeli' : 'Garson';
   return `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px">
 <h2 style="color:#b7791f;text-align:center">Ekibe davet edildiniz</h2>
@@ -40,6 +41,7 @@ function invitationHtml(cafeName: string, role: string, link: string) {
 <div style="text-align:center;margin:28px 0"><a href="${escapeHtml(link)}" style="background:#000;color:#fff;padding:12px 24px;text-decoration:none;border-radius:6px;font-weight:bold">Daveti Kabul Et</a></div>
 <p style="font-size:12px;color:#007bff;word-break:break-all">${escapeHtml(link)}</p>
 <p style="font-size:12px;color:#999;text-align:center">Bu davet 48 saat süreyle geçerlidir.</p>
+<p style="font-size:12px;color:#888;text-align:center">Yanıtlar: ${escapeHtml(replyTo)}</p>
 <p style="font-size:12px;color:#888;text-align:center">QRders · info@qrders.com.tr</p>
 </div>`;
 }
@@ -50,13 +52,34 @@ function clientOrigin(c: any): string {
   return 'https://qrders.com.tr';
 }
 
-async function sendInvitation(c: any, to: string, token: string, role: string, cafeName: string) {
+async function sendInvitation(
+  c: any,
+  to: string,
+  token: string,
+  role: string,
+  cafeName: string,
+  identity: MailIdentity,
+) {
   const link = `${clientOrigin(c)}/tr/waiter/complete-registration?token=${token}`;
   await sendEmail(c.env, {
     to,
     subject: `${cafeName} - Personel Daveti`,
-    html: invitationHtml(cafeName, role, link),
+    html: invitationHtml(cafeName, role, link, identity.replyTo),
+    // Yöneticinin kendi @qrders.com.tr adresi varsa davet oradan gider,
+    // yoksa platform adresinden gider ve yanıtlar yöneticiye döner.
+    from: identity.from,
+    fromName: cafeName,
+    replyTo: identity.replyTo,
   });
+}
+
+/** Yanıt adresi yöneticiye dönen davet gönderenini özetler. */
+function senderSummary(identity: MailIdentity, env: any) {
+  return {
+    from: identity.from ?? mailFrom(env),
+    replyTo: identity.replyTo,
+    source: identity.source,
+  };
 }
 
 async function cafeNameOf(sql: any, cafeId: string): Promise<string> {
@@ -124,7 +147,7 @@ staff.get('/waiters', requireAuth, async (c) => {
 });
 
 staff.post('/waiters/invite', requireAuth, async (c) => {
-  const { cafeId } = requireCafeOwner(c);
+  const { cafeId, id: adminId } = requireCafeOwner(c);
   const body = await c.req.json().catch(() => null);
   const email = String(body?.email ?? '').trim().toLowerCase();
   const firstName = String(body?.firstName ?? '').trim();
@@ -155,14 +178,22 @@ staff.post('/waiters/invite', requireAuth, async (c) => {
     returning *
   `) as any[];
 
+  const identity = await mailIdentityForAdmin(sql, c.env, { id: adminId, email: c.get('auth')?.email });
   try {
-    await sendInvitation(c, email, token, role, await cafeNameOf(sql, cafeId));
+    await sendInvitation(c, email, token, role, await cafeNameOf(sql, cafeId), identity);
   } catch (error) {
     await sql`delete from waiters where id = ${id}`;
     throw error;
   }
 
-  return c.json({ message: 'Davet gönderildi.', waiter: publicWaiter(rows[0]) }, 201);
+  return c.json(
+    {
+      message: 'Davet gönderildi.',
+      waiter: publicWaiter(rows[0]),
+      sender: senderSummary(identity, c.env),
+    },
+    201,
+  );
 });
 
 staff.post('/waiters/verify-invitation', async (c) => {
@@ -212,7 +243,7 @@ staff.post('/waiters/complete-registration', async (c) => {
 });
 
 staff.post('/waiters/:id/resend-invitation', requireAuth, async (c) => {
-  const { cafeId } = requireCafeOwner(c);
+  const { cafeId, id: adminId } = requireCafeOwner(c);
   const id = c.req.param('id');
   const sql = getSql(c.env);
   const rows = (await sql`select * from waiters where id = ${id} and cafe_id = ${cafeId} limit 1`) as any[];
@@ -224,8 +255,9 @@ staff.post('/waiters/:id/resend-invitation', requireAuth, async (c) => {
   const token = crypto.randomUUID();
   const expires = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   await sql`update waiters set invitation_token = ${token}, invitation_expires_at = ${expires}, updated_at = now() where id = ${id}`;
-  await sendInvitation(c, waiter.email, token, waiter.role || 'WAITER', await cafeNameOf(sql, cafeId));
-  return c.json({ message: 'Davet tekrar gönderildi.' });
+  const identity = await mailIdentityForAdmin(sql, c.env, { id: adminId, email: c.get('auth')?.email });
+  await sendInvitation(c, waiter.email, token, waiter.role || 'WAITER', await cafeNameOf(sql, cafeId), identity);
+  return c.json({ message: 'Davet tekrar gönderildi.', sender: senderSummary(identity, c.env) });
 });
 
 staff.patch('/waiters/:id/status', requireAuth, async (c) => {

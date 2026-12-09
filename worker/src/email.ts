@@ -42,13 +42,30 @@ function htmlToText(html: string): string {
     .trim();
 }
 
-type MailOptions = { to: string; subject: string; html: string; replyTo?: string };
+type MailOptions = {
+  to: string;
+  subject: string;
+  html: string;
+  /** Yanıtların gideceği adres (kafe adresi veya yöneticinin kayıtlı adresi). */
+  replyTo?: string;
+  /** Cloudflare kanalı için gönderen adresi; boşsa platform adresi kullanılır. */
+  from?: string;
+  /** Gönderen görünen adı (örn. işletme adı). */
+  fromName?: string;
+};
 
 /** Cloudflare Email Service (send_email bağlaması) ile gönderim. */
 async function sendViaCloudflare(env: Env, opts: MailOptions) {
-  const from = mailFrom(env);
+  const fallbackFrom = mailFrom(env);
+  const requested = (opts.from || '').trim().toLowerCase();
+  // Yalnızca kendi alan adımızdaki adresler gönderen olabilir ve bu adreslerin
+  // wrangler.toml > allowed_sender_addresses listesinde olması gerekir. Bu yüzden
+  // kafe adresinden gönderim varsayılan olarak kapalıdır (MAIL_ALLOW_ALIAS_FROM).
+  const domain = (env.EMAIL_DOMAIN || 'qrders.com.tr').trim().toLowerCase();
+  const aliasAllowed = String((env as any).MAIL_ALLOW_ALIAS_FROM ?? '').toLowerCase() === 'true';
+  const from = aliasAllowed && requested.endsWith(`@${domain}`) ? requested : fallbackFrom;
   const result = await env.EMAIL!.send({
-    from: { email: from, name: env.MAIL_FROM_NAME || DEFAULT_MAIL_FROM_NAME },
+    from: { email: from, name: opts.fromName || env.MAIL_FROM_NAME || DEFAULT_MAIL_FROM_NAME },
     to: opts.to,
     subject: opts.subject,
     html: opts.html.replace(/<a href="\[unsubscribe_url\]"[^>]*>[\s\S]*?<\/a>/g, ''),
@@ -69,7 +86,7 @@ async function sendViaOneSignal(env: Env, opts: MailOptions) {
       email_to: [opts.to],
       email_subject: opts.subject,
       email_body: opts.html,
-      email_from_name: env.MAIL_FROM_NAME || DEFAULT_MAIL_FROM_NAME,
+      email_from_name: opts.fromName || env.MAIL_FROM_NAME || DEFAULT_MAIL_FROM_NAME,
       email_from_address: from,
       email_reply_to_address: opts.replyTo || from,
       include_unsubscribed: true,
@@ -161,7 +178,7 @@ export function codeEmailHtml(title: string, intro: string, code: string) {
 export async function sendBulkEmail(
   env: Env,
   recipients: string[],
-  opts: { subject: string; html: string },
+  opts: { subject: string; html: string; replyTo?: string },
 ): Promise<{ sent: number; failed: number }> {
   if (!emailConfigured(env)) throw new HttpError(503, 'E-posta servisi yapılandırılmamış.');
   const unique = [...new Set(recipients.map((r) => r.trim().toLowerCase()).filter(Boolean))];
@@ -181,6 +198,7 @@ export async function sendBulkEmail(
           subject: opts.subject,
           html: opts.html,
           text: htmlToText(opts.html),
+          replyTo: opts.replyTo || from,
         });
         ok = true;
       } catch (error: any) {
@@ -200,7 +218,7 @@ export async function sendBulkEmail(
             email_body: opts.html,
             email_from_name: env.MAIL_FROM_NAME || DEFAULT_MAIL_FROM_NAME,
             email_from_address: from,
-            email_reply_to_address: from,
+            email_reply_to_address: opts.replyTo || from,
             include_unsubscribed: true,
             disable_email_click_tracking: true,
           }),
