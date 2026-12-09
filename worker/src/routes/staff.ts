@@ -14,6 +14,8 @@ const staff = new Hono<AppEnv>();
 const ROLES = ['WAITER', 'CASHIER_WAITER', 'HEAD_WAITER', 'KITCHEN'];
 const STATUSES = ['ACTIVE', 'REJECTED', 'INACTIVE', 'INVITED', 'PENDING_APPROVAL'];
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Davet bağlantısı geçerlilik süresi: 48 saat. */
+const INVITE_TTL_MS = 48 * 60 * 60 * 1000;
 
 function requireCafeOwner(c: any): { cafeId: string; id: string } {
   const auth = c.get('auth');
@@ -37,8 +39,8 @@ function invitationHtml(cafeName: string, role: string, link: string) {
 <p>Hesabınızı oluşturmak ve şifrenizi belirlemek için aşağıdaki butona tıklayın:</p>
 <div style="text-align:center;margin:28px 0"><a href="${escapeHtml(link)}" style="background:#000;color:#fff;padding:12px 24px;text-decoration:none;border-radius:6px;font-weight:bold">Daveti Kabul Et</a></div>
 <p style="font-size:12px;color:#007bff;word-break:break-all">${escapeHtml(link)}</p>
-<p style="font-size:12px;color:#999;text-align:center">Bu davet 1 saat süreyle geçerlidir.</p>
-<p style="font-size:12px;color:#888;text-align:center">QRders · support@qrders.com.tr</p>
+<p style="font-size:12px;color:#999;text-align:center">Bu davet 48 saat süreyle geçerlidir.</p>
+<p style="font-size:12px;color:#888;text-align:center">QRders · info@qrders.com.tr</p>
 </div>`;
 }
 
@@ -144,7 +146,7 @@ staff.post('/waiters/invite', requireAuth, async (c) => {
 
   const id = crypto.randomUUID();
   const token = crypto.randomUUID();
-  const expires = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  const expires = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   const rows = (await sql`
     insert into waiters (id, cafe_id, first_name, last_name, phone, email, status, role, email_verified,
       invitation_token, invitation_expires_at, updated_at)
@@ -220,7 +222,7 @@ staff.post('/waiters/:id/resend-invitation', requireAuth, async (c) => {
     throw new HttpError(400, 'Bu personel zaten kayıtlı veya davet sürecinde değil.');
   }
   const token = crypto.randomUUID();
-  const expires = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  const expires = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   await sql`update waiters set invitation_token = ${token}, invitation_expires_at = ${expires}, updated_at = now() where id = ${id}`;
   await sendInvitation(c, waiter.email, token, waiter.role || 'WAITER', await cafeNameOf(sql, cafeId));
   return c.json({ message: 'Davet tekrar gönderildi.' });

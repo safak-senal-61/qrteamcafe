@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { getSql, camelize } from '../db';
-import { requireAuth, requireCafeAdmin } from '../auth';
+import { requireAuth, requireCafeAdmin, requireStaff, optionalAuth, assertSameCafe } from '../auth';
 import { publish, refreshActiveTables } from '../realtime';
 import { HttpError, type AppEnv } from '../env';
 import { assertIpAllowed, assertWithinRange, readAccessConfig } from '../access';
@@ -134,7 +134,7 @@ orders.get('/orders', requireAuth, requireCafeAdmin, async (c) => {
   return c.json(rows.map(mapOrder));
 });
 
-orders.get('/orders/active', requireAuth, requireCafeAdmin, async (c) => {
+orders.get('/orders/active', requireAuth, requireStaff, async (c) => {
   const cafeId = c.req.query('cafeId');
   if (!cafeId) throw new HttpError(400, 'cafeId gerekli');
   const sql = getSql(c.env);
@@ -166,14 +166,29 @@ orders.get('/orders/public', async (c) => {
   return c.json(rows.map(mapOrder));
 });
 
-orders.patch('/orders/:id/status', requireAuth, requireCafeAdmin, async (c) => {
+orders.patch('/orders/:id/status', optionalAuth, async (c) => {
   const id = c.req.param('id');
+  const auth = c.get('auth');
   const body = await c.req.json().catch(() => null);
   const status = String(body?.status ?? '').toUpperCase();
   const allowed = ['PENDING', 'PREPARING', 'READY', 'DELIVERED', 'CANCELLED', 'COMPLETED'];
   if (!allowed.includes(status)) throw new HttpError(400, 'Geçersiz sipariş durumu');
 
   const sql = getSql(c.env);
+  const current = (await sql`select id, cafe_id, status from orders where id = ${id} limit 1`) as any[];
+  if (!current[0]) throw new HttpError(404, 'Sipariş bulunamadı');
+
+  const isStaff = auth && ['CAFE_ADMIN', 'SUPER_ADMIN', 'WAITER'].includes(auth.role);
+  if (isStaff) {
+    assertSameCafe(auth, current[0].cafe_id);
+  } else {
+    // Müşteri (oturumsuz veya müşteri hesabı) yalnızca henüz hazırlanmamış siparişini iptal edebilir.
+    if (status !== 'CANCELLED') throw new HttpError(401, 'Yetkisiz istek');
+    if (current[0].status !== 'PENDING') {
+      throw new HttpError(400, 'Sipariş hazırlanmaya başladığı için iptal edilemez.');
+    }
+  }
+
   const rows = (await sql`
     update orders set status = ${status},
       delivered_at = case when ${status} = 'DELIVERED' then now() else delivered_at end,
@@ -194,7 +209,7 @@ orders.patch('/orders/:id/status', requireAuth, requireCafeAdmin, async (c) => {
 });
 
 /** Masanın açık hesabını kapatır (ödeme alındı) ve masayı boşaltır. */
-orders.post('/orders/table/:id/pay', requireAuth, requireCafeAdmin, async (c) => {
+orders.post('/orders/table/:id/pay', requireAuth, requireStaff, async (c) => {
   const tableId = c.req.param('id') as string;
   const auth = c.get('auth')!;
   const body = (await c.req.json().catch(() => null)) as Record<string, any> | null;
@@ -203,9 +218,7 @@ orders.post('/orders/table/:id/pay', requireAuth, requireCafeAdmin, async (c) =>
   const sql = getSql(c.env);
   const tables = (await sql`select id, cafe_id from tables where id = ${tableId} limit 1`) as any[];
   if (!tables[0]) throw new HttpError(404, 'Masa bulunamadı');
-  if (auth.role === 'CAFE_ADMIN' && auth.cafeId !== tables[0].cafe_id) {
-    throw new HttpError(403, 'Başka bir işletmenin verisine erişemezsiniz');
-  }
+  assertSameCafe(auth, tables[0].cafe_id);
 
   const paid = (await sql`
     update orders set status = 'PAID', "paymentStatus" = 'PAID', payment_method = ${paymentMethod},

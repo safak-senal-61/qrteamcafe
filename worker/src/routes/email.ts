@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { getSql } from '../db';
 import { requireAuth, requireCafeAdmin } from '../auth';
 import { HttpError, type AppEnv } from '../env';
-import { sendEmail, welcomeEmailHtml } from '../email';
+import { sendEmail, emailConfigured, welcomeEmailHtml } from '../email';
 import {
   cloudflareConfig,
   createRule,
@@ -228,7 +228,7 @@ async function loadOwnedAddress(sql: any, id: string, ownerId: string): Promise<
 async function sendWelcomeIfNeeded(c: any, row: Row): Promise<void> {
   if (!row?.destination || row.welcome_sent_at) return;
   const env = c.env;
-  if (!env.ONESIGNAL_APP_ID || !env.ONESIGNAL_REST_API_KEY) return;
+  if (!emailConfigured(env)) return;
 
   const task = (async () => {
     await sendEmail(env, {

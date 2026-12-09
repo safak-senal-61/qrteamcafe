@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { getSql, camelize } from '../db';
-import { requireAuth, requireCafeAdmin } from '../auth';
+import { requireAuth, requireCafeAdmin, requireSuperAdmin } from '../auth';
 import { HttpError, type AppEnv } from '../env';
 
 const announcements = new Hono<AppEnv>();
@@ -47,12 +47,31 @@ announcements.post('/announcements', requireAuth, requireCafeAdmin, async (c) =>
 
   const sql = getSql(c.env);
   const rows = (await sql`
-    insert into announcements (title, content, type, "targetRole", expires_at)
-    values (${title}, ${content}, ${type}, ${targetRole}, ${expiresAt})
-    returning *
+    insert into announcements (id, title, content, type, "targetRole", expires_at, created_at, updated_at)
+    values (${crypto.randomUUID()}, ${title}, ${content}, ${type}, ${targetRole}, ${expiresAt}, now(), now())
+    returning id, title, content, type, is_active, "targetRole" as target_role, expires_at, created_at, updated_at
   `) as any[];
 
   return c.json(camelize(rows[0]), 201);
+});
+
+/** Süper admin: tüm duyurular. */
+announcements.get('/announcements', requireAuth, requireSuperAdmin, async (c) => {
+  const sql = getSql(c.env);
+  const rows = (await sql`
+    select id, title, content, type, is_active, "targetRole" as target_role,
+           expires_at, created_at, updated_at
+    from announcements order by created_at desc limit 200
+  `) as any[];
+  return c.json(rows.map((row) => camelize(row)));
+});
+
+announcements.delete('/announcements/:id', requireAuth, requireSuperAdmin, async (c) => {
+  const id = c.req.param('id');
+  const sql = getSql(c.env);
+  const rows = (await sql`delete from announcements where id = ${id} returning id`) as any[];
+  if (!rows[0]) throw new HttpError(404, 'Duyuru bulunamadı');
+  return c.json({ message: 'Duyuru silindi', id });
 });
 
 export default announcements;
