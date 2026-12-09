@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -29,41 +29,119 @@ interface PosForm {
   posProvider: string;
   posAdapter: string;
   posBridgeUrl: string;
-  posTerminalId: string;
-  posIpAddress: string;
-  posPort: string;
-  posMerchantId: string;
   posApiKey: string;
 }
 
 const EMPTY_FORM: PosForm = {
   posEnabled: false,
-  posProvider: 'ingenico',
-  posAdapter: 'simulator',
+  posProvider: 'pax',
+  posAdapter: 'pax',
   posBridgeUrl: 'http://127.0.0.1:4777',
-  posTerminalId: '',
-  posIpAddress: '',
-  posPort: '8080',
-  posMerchantId: '',
   posApiKey: '',
 };
 
-const PROVIDERS = [
-  { value: 'ingenico', label: 'Ingenico' },
-  { value: 'pax', label: 'PAX' },
-  { value: 'verifone', label: 'Verifone' },
-  { value: 'beko', label: 'Beko' },
-  { value: 'paytr', label: 'PayTR (sanal POS)' },
-  { value: 'other', label: 'Diğer' },
+interface FieldDef {
+  key: string;
+  label: string;
+  placeholder?: string;
+  type?: string;
+  hint?: string;
+}
+
+interface TabDef {
+  id: 'pax' | 'ingenico' | 'gmp3' | 'manual' | 'simulator';
+  label: string;
+  short: string;
+  tier: string;
+  description: string;
+  fields: FieldDef[];
+  note?: string;
+}
+
+const BRIDGE_FIELDS: FieldDef[] = [
+  {
+    key: 'deviceHost',
+    label: 'Cihaz IP adresi',
+    placeholder: '192.168.1.50',
+    hint: 'Cihazın kasa ağındaki sabit IP adresi.',
+  },
+  {
+    key: 'devicePort',
+    label: 'ECR portu',
+    placeholder: '8080',
+    hint: 'Bankanın/üreticinin verdiği ECR portu (PAX için genelde 10009, Ingenico için 8080).',
+  },
+  { key: 'terminalId', label: 'Terminal numarası (TID)', placeholder: 'Örn. 12345678' },
+  { key: 'merchantId', label: 'Üye işyeri numarası (MID)', placeholder: 'Üye işyeri no' },
+  {
+    key: 'timeoutMs',
+    label: 'Zaman aşımı (ms)',
+    placeholder: '60000',
+    hint: 'Cihaz yanıt vermezse bu süre sonunda deneme zaman aşımına düşer.',
+  },
+  {
+    key: 'apiKey',
+    label: 'Entegrasyon şifresi / API anahtarı',
+    type: 'password',
+    placeholder: 'Varsa bankanın verdiği şifre',
+    hint: 'Şifreli saklanır, kaydettikten sonra yalnızca son dört karakteri görünür.',
+  },
 ];
 
-const ADAPTERS = [
-  { value: 'simulator', label: 'Simülatör (cihazsız test)' },
-  { value: 'manual', label: 'Manuel onay (protokol yok)' },
-  { value: 'pax', label: 'PAX POSLink' },
-  { value: 'ingenico', label: 'Ingenico ECR' },
-  { value: 'gmp3', label: 'GMP-3 (yeni nesil ökc)' },
+const TABS: TabDef[] = [
+  {
+    id: 'pax',
+    label: 'PAX POSLink',
+    short: 'PAX',
+    tier: 'Seviye 2 · yerel protokol',
+    description: 'PAX cihazlarına POSLink (semi-integration) ile tutar gönderir.',
+    fields: BRIDGE_FIELDS,
+    note: 'Cihazda ECR-Terminal Integration Mode = External POS seçili ve POSLink TCP ayarları açık olmalı. Alan adları bankanın entegrasyon kitine göre değişebilir.',
+  },
+  {
+    id: 'ingenico',
+    label: 'Ingenico ECR',
+    short: 'Ingenico',
+    tier: 'Seviye 2 · yerel protokol',
+    description: 'Ingenico (Telium) cihazlara ECR modu üzerinden tutar gönderir.',
+    fields: BRIDGE_FIELDS,
+    note: 'ECR parametreleri banka uygulamasında tanımlanır; mesaj dizisi bankaya göre değişebilir.',
+  },
+  {
+    id: 'gmp3',
+    label: 'GMP-3 (YN ÖKC)',
+    short: 'GMP-3',
+    tier: 'Seviye 2 · yerel protokol',
+    description: 'Yeni nesil ökc ile GMP-3 protokolü üzerinden haberleşir.',
+    fields: BRIDGE_FIELDS,
+    note: 'GİB GMP-3 belgesindeki alan sırası cihaz üreticisine göre değişir; cihaz üreticisinin onayı gerekebilir.',
+  },
+  {
+    id: 'manual',
+    label: 'Manuel onay',
+    short: 'Manuel',
+    tier: 'Seviye 3 · protokolsüz',
+    description: 'Tutar köprünün ekranına düşer, kasadaki kişi cihaza elle girer ve sonucu onaylar.',
+    fields: [],
+    note: 'Hiçbir entegrasyon mümkün değilse kullanılır. Cihaz protokolü gerekmez, kasa bilgisayarı çalışıyor olmalı.',
+  },
+  {
+    id: 'simulator',
+    label: 'Simülatör',
+    short: 'Simülatör',
+    tier: 'Test',
+    description: 'Gerçek cihaz olmadan uçtan uca akışı dener.',
+    fields: [],
+    note: 'Yalnızca test içindir; gerçek tahsilat yapmaz.',
+  },
 ];
+
+interface ConfigEntry {
+  values: Record<string, string>;
+  secrets: string[];
+}
+
+const isMasked = (value: string) => value.startsWith('••••');
 
 export default function PosIntegrationPage() {
   const [cafeId, setCafeId] = useState<string | null>(null);
@@ -73,10 +151,13 @@ export default function PosIntegrationPage() {
   const [testing, setTesting] = useState(false);
   const [bridgeStatus, setBridgeStatus] = useState<'unknown' | 'online' | 'offline'>('unknown');
   const [deviceStatus, setDeviceStatus] = useState<'unknown' | 'online' | 'offline'>('unknown');
-  const [hasSavedKey, setHasSavedKey] = useState(false);
   const [amount, setAmount] = useState('');
   const [sending, setSending] = useState(false);
   const [lastResult, setLastResult] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<TabDef['id']>('pax');
+  const [configs, setConfigs] = useState<Record<string, ConfigEntry>>({});
+  const [configsLoading, setConfigsLoading] = useState(false);
+
   // `agentToken` yalnızca anahtar oluşturulduğu anda dolu olur: tam anahtar
   // sayfa yenilendiğinde geri gelmez, yerine maskeli önizleme gösterilir.
   const [agentToken, setAgentToken] = useState<string | null>(null);
@@ -110,18 +191,16 @@ export default function PosIntegrationPage() {
         const res = await api.get(`/cafes/${cafeId}`);
         if (!alive) return;
         const data = res.data;
-        setHasSavedKey(Boolean(data.hasPosApiKey));
         setForm({
           posEnabled: Boolean(data.posEnabled),
-          posProvider: data.posProvider || 'ingenico',
-          posAdapter: data.posAdapter || 'simulator',
+          posProvider: data.posProvider || 'pax',
+          posAdapter: data.posAdapter || 'pax',
           posBridgeUrl: data.posBridgeUrl || 'http://127.0.0.1:4777',
-          posTerminalId: data.posTerminalId || '',
-          posIpAddress: data.posIpAddress || '',
-          posPort: data.posPort ? String(data.posPort) : '8080',
-          posMerchantId: data.posMerchantId || '',
           posApiKey: '',
         });
+        if (data.posAdapter && TABS.some((tab) => tab.id === data.posAdapter)) {
+          setActiveTab(data.posAdapter);
+        }
       } catch (error) {
         console.error(error);
         toast.error('POS ayarları yüklenemedi.');
@@ -131,6 +210,30 @@ export default function PosIntegrationPage() {
     };
 
     load();
+    return () => {
+      alive = false;
+    };
+  }, [cafeId]);
+
+  // Entegrasyon ayarları adaptör başına ayrı gelir; şifreler maskelidir.
+  useEffect(() => {
+    if (!cafeId) return;
+    let alive = true;
+    setConfigsLoading(true);
+
+    api
+      .get('/pos/configs')
+      .then((res) => {
+        if (alive) setConfigs(res.data?.configs ?? {});
+      })
+      .catch((error) => {
+        console.error(error);
+        if (alive) toast.error('Entegrasyon ayarları yüklenemedi.');
+      })
+      .finally(() => {
+        if (alive) setConfigsLoading(false);
+      });
+
     return () => {
       alive = false;
     };
@@ -166,32 +269,69 @@ export default function PosIntegrationPage() {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
+  const activeTabDef = useMemo(() => TABS.find((tab) => tab.id === activeTab) ?? TABS[0], [activeTab]);
+  const activeValues = configs[activeTab]?.values ?? {};
+
+  const setActiveValue = (key: string, value: string) => {
+    setConfigs((prev) => ({
+      ...prev,
+      [activeTab]: {
+        secrets: prev[activeTab]?.secrets ?? [],
+        values: { ...(prev[activeTab]?.values ?? {}), [key]: value },
+      },
+    }));
+  };
+
   const bridgeBase = () => form.posBridgeUrl.trim().replace(/\/+$/, '') || 'http://127.0.0.1:4777';
 
   const handleSave = async () => {
     if (!cafeId) return;
     setSaving(true);
     try {
-      const payload: Record<string, unknown> = {
+      const res = await api.put(`/pos/configs/${activeTab}`, {
+        config: configs[activeTab]?.values ?? {},
+      });
+
+      if (res.data?.config) {
+        setConfigs((prev) => ({ ...prev, [activeTab]: res.data.config }));
+      }
+
+      await api.patch(`/cafes/${cafeId}`, {
         posEnabled: form.posEnabled,
-        posProvider: form.posProvider,
-        posAdapter: form.posAdapter,
+        posProvider: activeTab === 'simulator' || activeTab === 'manual' ? 'manual' : activeTab,
+        posAdapter: activeTab,
         posBridgeUrl: form.posBridgeUrl.trim(),
-        posTerminalId: form.posTerminalId.trim(),
-        posIpAddress: form.posIpAddress.trim(),
-        posPort: Number(form.posPort) || 0,
-        posMerchantId: form.posMerchantId.trim(),
-      };
-      if (form.posApiKey.trim()) payload.posApiKey = form.posApiKey.trim();
+      });
 
-      await api.patch(`/cafes/${cafeId}`, payload);
-
-      if (form.posApiKey.trim()) setHasSavedKey(true);
-      setForm((prev) => ({ ...prev, posApiKey: '' }));
-      toast.success('POS ayarları kaydedildi.');
+      toast.success(`${activeTabDef.label} ayarları kaydedildi.`);
     } catch (error) {
       console.error(error);
-      toast.error('POS ayarları kaydedilemedi.');
+      toast.error('Ayarlar kaydedilemedi.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleActivate = async () => {
+    if (!cafeId) return;
+    setSaving(true);
+    try {
+      await api.patch(`/cafes/${cafeId}`, {
+        posEnabled: true,
+        posProvider: activeTab === 'simulator' || activeTab === 'manual' ? 'manual' : activeTab,
+        posAdapter: activeTab,
+        posBridgeUrl: form.posBridgeUrl.trim(),
+      });
+      setForm((prev) => ({
+        ...prev,
+        posEnabled: true,
+        posAdapter: activeTab,
+        posProvider: activeTab === 'simulator' || activeTab === 'manual' ? 'manual' : activeTab,
+      }));
+      toast.success(`${activeTabDef.label} etkinleştirildi.`);
+    } catch (error) {
+      console.error(error);
+      toast.error('Entegrasyon etkinleştirilemedi.');
     } finally {
       setSaving(false);
     }
@@ -211,9 +351,9 @@ export default function PosIntegrationPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          adapter: form.posAdapter,
-          deviceHost: form.posIpAddress.trim(),
-          devicePort: Number(form.posPort) || 8080,
+          adapter: activeTab,
+          deviceHost: activeValues.deviceHost ?? '',
+          devicePort: Number(activeValues.devicePort) || 8080,
         }),
       });
       const probe = await probeRes.json();
@@ -251,11 +391,11 @@ export default function PosIntegrationPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           amount: value,
-          adapter: form.posAdapter,
-          deviceHost: form.posIpAddress.trim(),
-          devicePort: Number(form.posPort) || 8080,
-          terminalId: form.posTerminalId.trim(),
-          merchantId: form.posMerchantId.trim(),
+          adapter: activeTab,
+          deviceHost: activeValues.deviceHost ?? '',
+          devicePort: Number(activeValues.devicePort) || 8080,
+          terminalId: activeValues.terminalId ?? '',
+          merchantId: activeValues.merchantId ?? '',
         }),
       });
 
@@ -300,8 +440,8 @@ export default function PosIntegrationPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">POS Cihazı Entegrasyonu</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Ödemeler, restoran bilgisayarında çalışan yerel köprü üzerinden POS cihazına aktarılır.
-            Kurulum adımları için rehbere bakın.
+            Her entegrasyon kendi sekmesinde; gerekli bilgileri elle girip o entegrasyonu
+            etkinleştirin. Ödemeler restoran bilgisayarındaki yerel köprü üzerinden cihaza gider.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -328,7 +468,7 @@ export default function PosIntegrationPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <CreditCard className="h-4 w-4 text-primary" />
-            Cihaz ve Köprü Bilgileri
+            Entegrasyon seçin
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -342,137 +482,133 @@ export default function PosIntegrationPage() {
             <Switch checked={form.posEnabled} onCheckedChange={(value) => update('posEnabled', value)} />
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="pos-provider">Cihaz markası</Label>
-              <select
-                id="pos-provider"
-                value={form.posProvider}
-                onChange={(event) => update('posProvider', event.target.value)}
-                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-              >
-                {PROVIDERS.map((provider) => (
-                  <option key={provider.value} value={provider.value}>
-                    {provider.label}
-                  </option>
-                ))}
-              </select>
+          <div className="flex flex-wrap gap-2">
+            {TABS.map((tab) => {
+              const isActive = tab.id === activeTab;
+              const isCurrent = form.posAdapter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm transition ${
+                    isActive
+                      ? 'border-primary bg-primary/5 font-medium text-primary'
+                      : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
+                  }`}
+                >
+                  {tab.short}
+                  {isCurrent ? (
+                    <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                      AKTİF
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="rounded-xl border border-gray-100 p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p className="text-sm font-semibold">{activeTabDef.label}</p>
+                <p className="text-xs text-muted-foreground">{activeTabDef.description}</p>
+              </div>
+              <Badge variant="outline" className="text-xs">
+                {activeTabDef.tier}
+              </Badge>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="pos-adapter">Protokol (adaptör)</Label>
-              <select
-                id="pos-adapter"
-                value={form.posAdapter}
-                onChange={(event) => update('posAdapter', event.target.value)}
-                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-              >
-                {ADAPTERS.map((adapter) => (
-                  <option key={adapter.value} value={adapter.value}>
-                    {adapter.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1.5 md:col-span-2">
-              <Label htmlFor="pos-bridge">Yerel köprü adresi</Label>
-              <Input
-                id="pos-bridge"
-                value={form.posBridgeUrl}
-                onChange={(event) => update('posBridgeUrl', event.target.value)}
-                placeholder="http://127.0.0.1:4777"
-              />
-              <p className="text-xs text-muted-foreground">
-                Köprü, POS cihazının bağlı olduğu bilgisayarda çalışır. Aynı bilgisayardan
-                bağlanıyorsanız bu adresi değiştirmeyin.
+            {configsLoading ? (
+              <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Ayarlar yükleniyor…
+              </div>
+            ) : activeTabDef.fields.length > 0 ? (
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
+                {activeTabDef.fields.map((field) => {
+                  const value = activeValues[field.key] ?? '';
+                  return (
+                    <div key={field.key} className="space-y-1.5">
+                      <Label htmlFor={`cfg-${activeTab}-${field.key}`}>{field.label}</Label>
+                      <Input
+                        id={`cfg-${activeTab}-${field.key}`}
+                        type={field.type ?? 'text'}
+                        value={value}
+                        onChange={(event) => setActiveValue(field.key, event.target.value)}
+                        placeholder={field.placeholder}
+                        autoComplete="off"
+                      />
+                      {field.hint ? (
+                        <p className="text-xs text-muted-foreground">{field.hint}</p>
+                      ) : null}
+                      {isMasked(value) ? (
+                        <p className="text-xs text-emerald-600">
+                          Kayıtlı şifre. Değiştirmek için üzerine yeni değeri yazın.
+                        </p>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="mt-4 rounded-lg bg-gray-50 px-3 py-2 text-sm text-muted-foreground">
+                Bu yöntem için girilecek cihaz bilgisi yok.
               </p>
-            </div>
+            )}
 
-            <div className="space-y-1.5">
-              <Label htmlFor="pos-terminal">Terminal numarası</Label>
-              <Input
-                id="pos-terminal"
-                value={form.posTerminalId}
-                onChange={(event) => update('posTerminalId', event.target.value)}
-                placeholder="Örn. 12345678"
-              />
-            </div>
+            {activeTabDef.note ? (
+              <p className="mt-4 text-xs text-muted-foreground">{activeTabDef.note}</p>
+            ) : null}
 
-            <div className="space-y-1.5">
-              <Label htmlFor="pos-merchant">İşyeri numarası</Label>
-              <Input
-                id="pos-merchant"
-                value={form.posMerchantId}
-                onChange={(event) => update('posMerchantId', event.target.value)}
-                placeholder="Üye işyeri no"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="pos-ip">Cihaz IP adresi</Label>
-              <Input
-                id="pos-ip"
-                value={form.posIpAddress}
-                onChange={(event) => update('posIpAddress', event.target.value)}
-                placeholder="192.168.1.50"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="pos-port">ECR portu</Label>
-              <Input
-                id="pos-port"
-                value={form.posPort}
-                onChange={(event) => update('posPort', event.target.value)}
-                placeholder="8080"
-              />
-            </div>
-
-            <div className="space-y-1.5 md:col-span-2">
-              <Label htmlFor="pos-key">Cihaz şifresi / API anahtarı</Label>
-              <Input
-                id="pos-key"
-                type="password"
-                value={form.posApiKey}
-                onChange={(event) => update('posApiKey', event.target.value)}
-                placeholder={hasSavedKey ? 'Kayıtlı şifre (değiştirmek için yazın)' : 'Cihaz entegrasyon şifresi'}
-              />
-              <p className="text-xs text-muted-foreground">
-                Yalnızca yönetici tarafında saklanır, menüde gösterilmez.
-              </p>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <Button onClick={handleSave} disabled={saving} className="gap-2">
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                Kaydet
+              </Button>
+              <Button variant="outline" onClick={handleActivate} disabled={saving} className="gap-2">
+                <ShieldCheck className="h-4 w-4" />
+                Bu entegrasyonu kullan
+              </Button>
+              <Button variant="outline" onClick={handleTest} disabled={testing} className="gap-2">
+                {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plug className="h-4 w-4" />}
+                Bağlantıyı Test Et
+              </Button>
+              {bridgeStatus !== 'unknown' && (
+                <span
+                  className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${
+                    bridgeStatus === 'online' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'
+                  }`}
+                >
+                  {bridgeStatus === 'online' ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
+                  {bridgeStatus === 'online' ? 'Köprü çalışıyor' : 'Köprü yok'}
+                </span>
+              )}
+              {deviceStatus !== 'unknown' && (
+                <span
+                  className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${
+                    deviceStatus === 'online' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                  }`}
+                >
+                  {deviceStatus === 'online' ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
+                  {deviceStatus === 'online' ? 'Cihaz yanıt veriyor' : 'Cihaz yanıt vermiyor'}
+                </span>
+              )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={handleSave} disabled={saving} className="gap-2">
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-              Kaydet
-            </Button>
-            <Button variant="outline" onClick={handleTest} disabled={testing} className="gap-2">
-              {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plug className="h-4 w-4" />}
-              Bağlantıyı Test Et
-            </Button>
-            {bridgeStatus !== 'unknown' && (
-              <span
-                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${
-                  bridgeStatus === 'online' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'
-                }`}
-              >
-                {bridgeStatus === 'online' ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
-                {bridgeStatus === 'online' ? 'Köprü çalışıyor' : 'Köprü yok'}
-              </span>
-            )}
-            {deviceStatus !== 'unknown' && (
-              <span
-                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${
-                  deviceStatus === 'online' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
-                }`}
-              >
-                {deviceStatus === 'online' ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
-                {deviceStatus === 'online' ? 'Cihaz çevrimiçi' : 'Cihaz yanıt vermiyor'}
-              </span>
-            )}
+          <div className="space-y-1.5">
+            <Label htmlFor="pos-bridge">Yerel köprü adresi</Label>
+            <Input
+              id="pos-bridge"
+              value={form.posBridgeUrl}
+              onChange={(event) => update('posBridgeUrl', event.target.value)}
+              placeholder="http://127.0.0.1:4777"
+            />
+            <p className="text-xs text-muted-foreground">
+              Köprü, POS cihazının bağlı olduğu bilgisayarda çalışır. Aynı bilgisayardan
+              bağlanıyorsanız bu adresi değiştirmeyin.
+            </p>
           </div>
         </CardContent>
       </Card>
@@ -667,6 +803,9 @@ export default function PosIntegrationPage() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
+          <p className="text-xs text-muted-foreground">
+            Aktif yöntem: <span className="font-medium text-gray-800">{activeTabDef.label}</span>
+          </p>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="flex-1 space-y-1.5">
               <Label htmlFor="pos-amount">Tutar (₺)</Label>

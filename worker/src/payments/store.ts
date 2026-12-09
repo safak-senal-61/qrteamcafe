@@ -78,6 +78,13 @@ const SCHEMA_STATEMENTS = [
      updated_at timestamptz not null default now()
    )`,
   `create unique index if not exists pos_terminals_cafe_label_uq on pos_terminals (cafe_id, label)`,
+  `create table if not exists cafe_pos_configs (
+     cafe_id uuid not null,
+     adapter text not null,
+     config jsonb not null default '{}'::jsonb,
+     updated_at timestamptz not null default now(),
+     primary key (cafe_id, adapter)
+   )`,
   `create table if not exists pos_agent_tokens (
      id uuid primary key default gen_random_uuid(),
      cafe_id uuid not null,

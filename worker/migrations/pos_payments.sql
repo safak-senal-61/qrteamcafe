@@ -79,6 +79,16 @@ create table if not exists pos_terminals (
 create unique index if not exists pos_terminals_cafe_label_uq
   on pos_terminals (cafe_id, label);
 
+-- POS entegrasyon ayarları: adaptör başına bir satır. Şifre/anahtar alanları
+-- AES-GCM ile şifreli saklanır (enc:v1:...), istemciye düz metin dönmez.
+create table if not exists cafe_pos_configs (
+  cafe_id uuid not null,
+  adapter text not null,
+  config jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now(),
+  primary key (cafe_id, adapter)
+);
+
 -- Köprü ajanı anahtarları: JWT'nin kendisi saklanmaz, yalnızca SHA-256 özeti
 -- ve maskeli önizlemesi tutulur. Panel yenilendiğinde anahtar kaybolmaz,
 -- tam hali bir kez gösterilir, iptal edilebilir.

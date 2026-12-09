@@ -8,6 +8,7 @@ import {
   MemoryAgentTokenStore,
   setAgentTokenStoreFactory,
 } from '../src/payments/agentToken';
+import { MemoryPosConfigStore, setPosConfigStoreFactory } from '../src/payments/posConfigs';
 
 /**
  * Ödeme uçlarının yetki zinciri.
@@ -51,6 +52,9 @@ const call = (path: string, init: RequestInit = {}) =>
 // Ajan anahtarı uçları veritabanına yazar; testte bellek içi depo kullanılır.
 const memoryAgentTokens = new MemoryAgentTokenStore();
 setAgentTokenStoreFactory(() => memoryAgentTokens);
+
+const memoryPosConfigs = new MemoryPosConfigStore();
+setPosConfigStoreFactory(() => memoryPosConfigs);
 
 test('ajan token ucu tokensiz istekte 401 döner', async () => {
   const res = await call('/payments/agent-token', { method: 'POST' });
@@ -174,4 +178,88 @@ test('iptal edilmiş anahtar WebSocket ucundan reddedilir', async () => {
   assert.equal(ws.status, 401);
   const body = (await ws.json()) as any;
   assert.match(body.message, /iptal/i);
+});
+
+
+test('POS entegrasyon ayarları adaptör başına ayrı kaydedilir', async () => {
+  const jwt = await token({ cafeId: 'cafe-pos' });
+  const headers = { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' };
+
+  const savePax = await call('/pos/configs/pax', {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify({
+      config: { deviceHost: '192.168.1.50', devicePort: '8080', terminalId: 'T-1', merchantId: 'M-9' },
+    }),
+  });
+  assert.equal(savePax.status, 200);
+
+  const saveIngenico = await call('/pos/configs/ingenico', {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify({ config: { deviceHost: '10.0.0.7', devicePort: '5000' } }),
+  });
+  assert.equal(saveIngenico.status, 200);
+
+  const res = await call('/pos/configs', { headers });
+  const body = (await res.json()) as any;
+  assert.equal(body.configs.pax.values.deviceHost, '192.168.1.50');
+  assert.equal(body.configs.pax.values.terminalId, 'T-1');
+  assert.equal(body.configs.ingenico.values.deviceHost, '10.0.0.7');
+  assert.equal(body.configs.ingenico.values.terminalId, undefined, 'adaptörler birbirine karışmamalı');
+});
+
+test('şifre alanı maskeli döner, düz metin istemciye gitmez', async () => {
+  const jwt = await token({ cafeId: 'cafe-pos-secret' });
+  const headers = { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' };
+
+  await call('/pos/configs/pax', {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify({ config: { deviceHost: '192.168.1.50', apiKey: 'gizli-anahtar-1234' } }),
+  });
+
+  const res = await call('/pos/configs', { headers });
+  const body = (await res.json()) as any;
+  assert.equal(body.configs.pax.values.apiKey, '••••1234');
+  assert.deepEqual(body.configs.pax.secrets, ['apiKey']);
+  assert.ok(!JSON.stringify(body).includes('gizli-anahtar-1234'), 'düz metin sızmamalı');
+});
+
+test('maskeli şifre tekrar gönderilirse eski değer korunur', async () => {
+  const jwt = await token({ cafeId: 'cafe-pos-keep' });
+  const headers = { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' };
+
+  await call('/pos/configs/pax', {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify({ config: { deviceHost: '192.168.1.50', apiKey: 'ilk-anahtar-9999' } }),
+  });
+  await call('/pos/configs/pax', {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify({ config: { deviceHost: '192.168.1.51', apiKey: '••••9999' } }),
+  });
+
+  const res = await call('/pos/configs', { headers });
+  const body = (await res.json()) as any;
+  assert.equal(body.configs.pax.values.apiKey, '••••9999', 'anahtar korunmalı');
+  assert.equal(body.configs.pax.values.deviceHost, '192.168.1.51', 'diğer alan güncellenmeli');
+});
+
+test('bilinmeyen adaptör reddedilir', async () => {
+  const jwt = await token();
+  const res = await call('/pos/configs/uydurma', {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ config: {} }),
+  });
+  assert.equal(res.status, 400);
+});
+
+test('POS ayar uçları tokensiz istekte 401 döner', async () => {
+  const get = await call('/pos/configs');
+  assert.equal(get.status, 401);
+  const put = await call('/pos/configs/pax', { method: 'PUT' });
+  assert.equal(put.status, 401);
 });

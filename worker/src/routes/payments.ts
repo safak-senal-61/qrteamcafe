@@ -5,6 +5,11 @@ import { HttpError, type AppEnv } from '../env';
 import { DurableAgentClient } from '../payments/agent';
 import { hashAgentToken, maskAgentToken, resolveAgentTokenStore } from '../payments/agentToken';
 import {
+  publicConfigView,
+  resolvePosConfigStore,
+  sanitizeConfig,
+} from '../payments/posConfigs';
+import {
   confirmManualAttempt,
   getProvider,
   initiatePayment,
@@ -203,6 +208,45 @@ payments.delete('/pos/terminals/:id', requireAuth, requireCafeAdmin, async (c) =
   const removed = await store.deleteTerminal(auth.cafeId!, c.req.param('id') as string);
   if (!removed) throw new HttpError(404, 'Terminal bulunamadı');
   return c.json({ ok: true });
+});
+
+const POS_ADAPTERS = ['simulator', 'manual', 'pax', 'ingenico', 'gmp3'] as const;
+
+/** Panelde sekmeler hâlinde gösterilen entegrasyon ayarları. */
+payments.get('/pos/configs', requireAuth, requireCafeAdmin, async (c) => {
+  const auth = c.get('auth')!;
+  const cafeId = auth.cafeId;
+  if (!cafeId) throw new HttpError(400, 'cafeId gerekli');
+
+  const store = await resolvePosConfigStore(c.env);
+  const all = await store.load(c.env, cafeId);
+  const configs: Record<string, unknown> = {};
+  for (const adapter of POS_ADAPTERS) {
+    configs[adapter] = await publicConfigView(c.env, all[adapter] ?? {});
+  }
+  return c.json({ configs });
+});
+
+/** Tek adaptörün ayarını kaydeder; diğer adaptörlerin ayarlarına dokunmaz. */
+payments.put('/pos/configs/:adapter', requireAuth, requireCafeAdmin, async (c) => {
+  const auth = c.get('auth')!;
+  const cafeId = auth.cafeId;
+  if (!cafeId) throw new HttpError(400, 'cafeId gerekli');
+
+  const adapter = c.req.param('adapter') as string;
+  if (!POS_ADAPTERS.includes(adapter as (typeof POS_ADAPTERS)[number])) {
+    throw new HttpError(400, 'Bilinmeyen adaptör');
+  }
+
+  const body = await c.req.json().catch(() => ({}));
+  const config = sanitizeConfig(body?.config ?? body);
+
+  const store = await resolvePosConfigStore(c.env);
+  const all = await store.load(c.env, cafeId);
+  await store.save(c.env, cafeId, adapter, config, all[adapter] ?? {});
+
+  const saved = (await store.load(c.env, cafeId))[adapter] ?? {};
+  return c.json({ ok: true, config: await publicConfigView(c.env, saved) });
 });
 
 const AGENT_TOKEN_DAYS = 7;
