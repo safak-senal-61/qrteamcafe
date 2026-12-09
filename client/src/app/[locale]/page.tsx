@@ -139,6 +139,10 @@ export default function Home() {
             <div className="qrd-home__feature-list">
               {features.map((feature,index)=><div className="qrd-home__feature" key={index}><span className="qrd-home__feature-index">0{index+1}</span><div className="qrd-home__feature-icon">{feature.icon}</div><h3>{feature.title}</h3><p>{feature.description}</p><ArrowRight className="qrd-home__feature-arrow" size={18}/></div>)}
             </div>
+            <div className="qrd-home__features-foot">
+              <span>06 modül · tek panel</span>
+              <Link href="/features">{t('discoverFeatures')} <ArrowRight size={15}/></Link>
+            </div>
           </section>
 
           <ProductStory />

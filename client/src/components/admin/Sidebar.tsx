@@ -17,6 +17,7 @@ import {
   Users,
   CreditCard,
   Mail,
+  Search,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ReportIssueDialog } from './ReportIssueDialog';
@@ -30,66 +31,38 @@ interface CafeData {
   isSubscriptionActive?: boolean;
 }
 
-const menuItems = [
+const menuGroups: { label: string; items: { title: string; href: string; icon: typeof LayoutDashboard }[] }[] = [
   {
-    title: 'Panel',
-    href: '/admin/dashboard',
-    icon: LayoutDashboard,
+    label: 'Operasyon',
+    items: [
+      { title: 'Panel', href: '/admin/dashboard', icon: LayoutDashboard },
+      { title: 'Siparişler', href: '/admin/orders', icon: Receipt },
+      { title: 'Garson Çağrıları', href: '/admin/waiter-calls', icon: Bell },
+      { title: 'POS Cihazı', href: '/admin/pos', icon: CreditCard },
+    ],
   },
   {
-    title: 'Siparişler',
-    href: '/admin/orders',
-    icon: Receipt,
+    label: 'Menü & Masa',
+    items: [
+      { title: 'Ürünler', href: '/admin/products', icon: UtensilsCrossed },
+      { title: 'Masalar & QR', href: '/admin/tables', icon: QrCode },
+      { title: 'Şablonlar', href: '/admin/templates', icon: LayoutTemplate },
+    ],
   },
   {
-    title: 'Garson Çağrıları',
-    href: '/admin/waiter-calls',
-    icon: Bell,
+    label: 'Analiz',
+    items: [
+      { title: 'İstatistikler & Stoklar', href: '/admin/statistics', icon: TrendingUp },
+      { title: 'Değerlendirmeler', href: '/admin/reviews', icon: MessageSquare },
+    ],
   },
   {
-    title: 'Ürünler',
-    href: '/admin/products',
-    icon: UtensilsCrossed,
-  },
-  {
-    title: 'Değerlendirmeler',
-    href: '/admin/reviews',
-    icon: MessageSquare,
-  },
-  {
-    title: 'Masalar & QR',
-    href: '/admin/tables',
-    icon: QrCode,
-  },
-  {
-    title: 'Şablonlar',
-    href: '/admin/templates',
-    icon: LayoutTemplate,
-  },
-  {
-    title: 'İstatistikler & Stoklar',
-    href: '/admin/statistics',
-    icon: TrendingUp,
-  },
-  {
-    title: 'Personel',
-    href: '/admin/staff',
-    icon: Users,
-  },
-  {
-    title: 'POS Cihazı',
-    href: '/admin/pos',
-    icon: CreditCard,
-  },
-  {
-    title: 'Cafe Maili',
-    href: '/admin/email',
-    icon: Mail,
-  },
-  {
-    title: 'Ayarlar',
-    href: '/admin/settings',
-    icon: Settings,
+    label: 'Yönetim',
+    items: [
+      { title: 'Personel', href: '/admin/staff', icon: Users },
+      { title: 'Cafe Maili', href: '/admin/email', icon: Mail },
+      { title: 'Ayarlar', href: '/admin/settings', icon: Settings },
+    ],
   },
 ];
 
@@ -113,6 +86,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }) {
   });
 
   const [mounted, setMounted] = useState(false);
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
     // eslint-disable-next-line
@@ -265,7 +239,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }) {
 
   return (
     <div className={cn('flex flex-col h-full bg-card w-full', compact ? 'p-3 border-0' : 'p-4 border-r')}>
-      <div className={cn('flex flex-col mb-2', compact ? 'px-2 py-3' : 'px-6 py-6')}>
+      <div className={cn('flex flex-col mb-2', compact ? 'px-2 py-3' : 'px-5 py-3')}>
         <div className="flex items-center gap-3">
           <div
             className={cn(
@@ -295,29 +269,72 @@ export function Sidebar({ compact = false }: { compact?: boolean }) {
         </div>
       </div>
 
-      <nav className={cn('flex-1 overflow-y-auto py-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]', compact ? 'px-0 space-y-0.5' : 'px-4 space-y-1')}>
-        {menuItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = pathname === item.href;
+      {!compact && (
+        <div className="px-4 pb-1.5">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Menüde ara"
+              aria-label="Panel menüsünde ara"
+              className="h-9 w-full rounded-lg border border-border bg-secondary/40 pl-8 pr-3 text-[13px] text-foreground placeholder:text-muted-foreground/80 focus:border-primary/50 focus:bg-card focus:outline-none focus:ring-2 focus:ring-primary/10"
+            />
+          </div>
+        </div>
+      )}
+
+      <nav className={cn('flex-1 overflow-y-auto py-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]', compact ? 'px-0 space-y-0.5' : 'px-3 space-y-2')}>
+        {menuGroups.map((group) => {
+          const items = group.items.filter((item) =>
+            query.trim().length === 0
+              ? true
+              : item.title.toLowerCase().includes(query.trim().toLowerCase())
+          );
+          if (items.length === 0) return null;
 
           return (
-            <Link key={item.href} href={item.href}>
-              <Button
-                variant={isActive ? 'default' : 'ghost'}
-                className={cn(
-                  'w-full justify-start font-medium rounded-lg',
-                  compact ? 'h-10 text-[13.5px] px-3' : 'h-12 text-base',
-                  isActive
-                    ? 'bg-primary text-primary-foreground shadow-none'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-secondary/60'
-                )}
-              >
-                <Icon className={compact ? 'mr-2.5 h-4 w-4' : 'mr-3 h-5 w-5'} />
-                {item.title}
-              </Button>
-            </Link>
+            <div key={group.label} className="space-y-1">
+              {!compact && (
+                <p className="px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/70">
+                  {group.label}
+                </p>
+              )}
+              {items.map((item) => {
+                const Icon = item.icon;
+                const isActive = pathname === item.href;
+
+                return (
+                  <Link key={item.href} href={item.href} className="block">
+                    <span
+                      className={cn(
+                        'group relative flex w-full items-center rounded-lg font-medium transition-colors',
+                        compact ? 'h-[34px] px-3 text-[13px]' : 'h-[34px] px-3 text-[13px]',
+                        isActive
+                          ? 'bg-primary/10 text-primary'
+                          : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground'
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-primary transition-opacity',
+                          isActive ? 'opacity-100' : 'opacity-0'
+                        )}
+                      />
+                      <Icon className={cn('shrink-0', compact ? 'mr-2.5 h-4 w-4' : 'mr-2.5 h-[17px] w-[17px]')} />
+                      <span className="truncate">{item.title}</span>
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
           );
         })}
+        {menuGroups.every((group) =>
+          group.items.every((item) => !item.title.toLowerCase().includes(query.trim().toLowerCase()))
+        ) && (
+          <p className="px-3 py-6 text-center text-xs text-muted-foreground">Sonuç bulunamadı</p>
+        )}
       </nav>
 
       <div className={cn('mt-auto border-t space-y-2 pb-2 bg-card', compact ? 'pt-3 px-1' : 'pt-4 px-4 pb-6')}>

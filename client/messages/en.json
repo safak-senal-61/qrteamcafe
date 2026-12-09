@@ -142,7 +142,9 @@
           "title": "Reports",
           "desc": "Daily revenue, best sellers and hourly demand are reported."
         }
-      }
+      },
+      "prev": "Previous module",
+      "next": "Next module"
     }
   },
   "Navigation": {
