@@ -22,6 +22,15 @@ import {
   CreditCard,
   Clock,
   Megaphone,
+  Plus,
+  QrCode,
+  BarChart3,
+  ChefHat,
+  Settings2,
+  Mail,
+  Activity,
+  ArrowRight,
+  Clock3,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -455,7 +464,8 @@ export default function DashboardPage() {
     {
       title: 'Toplam Sipariş',
       value: stats.totalOrders,
-      change: 'Hepsi',
+      change: 'Tümü',
+      caption: `${stats.recentOrders.length} son kayıt`,
       icon: UtensilsCrossed,
       color: 'text-blue-600',
       bg: 'bg-blue-100',
@@ -463,8 +473,9 @@ export default function DashboardPage() {
     },
     {
       title: 'Günlük Ciro',
-      value: `₺${Number(stats.dailyRevenue).toFixed(2)}`,
+      value: `₺${new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(stats.dailyRevenue))}`,
       change: 'Bugün',
+      caption: 'Tahsil edilen ciro',
       icon: DollarSign,
       color: 'text-green-600',
       bg: 'bg-green-100',
@@ -473,7 +484,8 @@ export default function DashboardPage() {
     {
       title: 'Aktif Masa',
       value: activeTablesCount,
-      change: 'Şu an',
+      change: 'Canlı',
+      caption: 'Masada açık hesap',
       icon: Users,
       color: 'text-purple-600',
       bg: 'bg-purple-100',
@@ -482,7 +494,8 @@ export default function DashboardPage() {
     {
       title: 'Toplam Ürün',
       value: stats.totalProducts,
-      change: 'Aktif',
+      change: 'Menü',
+      caption: 'Satışta olan ürün',
       icon: Package,
       color: 'text-orange-600',
       bg: 'bg-orange-100',
@@ -539,6 +552,48 @@ export default function DashboardPage() {
   };
 
   const subStatus = getSubscriptionStatus();
+
+  // ——— Panel özetleri: yalnızca mevcut verilerden türetilir ———
+  const hourlySeries = (() => {
+    const buckets = new Map<number, { total: number; count: number }>();
+    stats.recentOrders.forEach((order) => {
+      const hour = new Date(order.createdAt).getHours();
+      const current = buckets.get(hour) ?? { total: 0, count: 0 };
+      buckets.set(hour, {
+        total: current.total + Number(order.totalAmount || 0),
+        count: current.count + 1,
+      });
+    });
+    return Array.from(buckets.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([hour, value]) => ({ hour, ...value }));
+  })();
+
+  const basketAverage =
+    stats.recentOrders.length > 0
+      ? stats.recentOrders.reduce((sum, order) => sum + Number(order.totalAmount || 0), 0) /
+        stats.recentOrders.length
+      : 0;
+
+  const busiestTable = (() => {
+    const counters = new Map<string, number>();
+    stats.recentOrders.forEach((order) => {
+      const key = order.table?.tableNumber;
+      if (!key) return;
+      counters.set(key, (counters.get(key) ?? 0) + 1);
+    });
+    const sorted = Array.from(counters.entries()).sort((a, b) => b[1] - a[1]);
+    return sorted[0] ?? null;
+  })();
+
+  const quickActions = [
+    { label: 'Yeni Sipariş', hint: 'POS ekranı', href: '/admin/pos', icon: Plus },
+    { label: 'Masalar & QR', hint: 'Masa kartları', href: '/admin/tables', icon: QrCode },
+    { label: 'Ürünler', hint: 'Menü yönetimi', href: '/admin/products', icon: ChefHat },
+    { label: 'Garson Çağrıları', hint: 'Canlı talepler', href: '/admin/waiter-calls', icon: BellRing },
+    { label: 'İstatistikler', hint: 'Satış raporu', href: '/admin/statistics', icon: BarChart3 },
+    { label: 'Cafe Maili', hint: 'Kurumsal e-posta', href: '/admin/email', icon: Mail },
+  ];
 
   return (
     <div className="space-y-8">
@@ -606,11 +661,20 @@ export default function DashboardPage() {
         </DialogContent>
       </Dialog>
 
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
+      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
+            <span>Kontrol Merkezi</span>
+            <span className="h-1 w-1 rounded-full bg-muted-foreground/50" />
+            <span className="normal-case tracking-normal">{format(new Date(), 'd MMMM yyyy, EEEE', { locale: tr })}</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-700">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              Canlı
+            </span>
+          </div>
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">Panel</h2>
           <p className="text-sm sm:text-base text-muted-foreground">
-            Kafe durumunu ve istatistiklerini görüntüleyin
+            Kafenizin bugünkü nabzı, sipariş akışı ve hızlı işlemler tek ekranda.
           </p>
         </div>
         <div className="flex items-center gap-2 sm:gap-4 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
@@ -706,31 +770,141 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* Stats Grid */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      {/* Özet kartları */}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {statCards.map((stat) => (
-          <Link href={stat.href} key={stat.title}>
-            <Card className="hover:shadow-md transition-shadow cursor-pointer border-l-4" style={{ borderLeftColor: stat.color.replace('text-', 'var(--') }}>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">
-                  {stat.title}
-                </CardTitle>
-                <div className={`p-2 rounded-full ${stat.bg}`}>
-                  <stat.icon className={`h-4 w-4 ${stat.color}`} />
+          <Link href={stat.href} key={stat.title} className="group">
+            <div className="relative h-full overflow-hidden rounded-xl border bg-card p-4 transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-primary/40 group-hover:shadow-[0_18px_40px_-30px_rgba(0,0,0,0.5)]">
+              <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-primary/70 to-primary/10 opacity-0 transition-opacity group-hover:opacity-100" />
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                    {stat.title}
+                  </p>
+                  <p className="mt-2 truncate text-2xl font-bold tabular-nums">{stat.value}</p>
                 </div>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stat.value}</div>
-                <p className="text-xs text-muted-foreground flex items-center mt-1">
-                  <Badge variant="secondary" className="mr-2 font-normal text-[10px] px-1.5">
-                    {stat.change}
-                  </Badge>
-                  durumunda
-                </p>
-              </CardContent>
-            </Card>
+                <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${stat.bg} ${stat.color}`}>
+                  <stat.icon className="h-[18px] w-[18px]" />
+                </span>
+              </div>
+              <div className="mt-3 flex items-center gap-2">
+                <Badge variant="secondary" className="text-[10px] font-normal">
+                  {stat.change}
+                </Badge>
+                <span className="truncate text-[11px] text-muted-foreground">{stat.caption}</span>
+                <ArrowUpRight className="ml-auto h-3.5 w-3.5 shrink-0 text-muted-foreground/60 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-primary" />
+              </div>
+            </div>
           </Link>
         ))}
+      </div>
+
+      {/* Hızlı işlemler */}
+      <div className="rounded-xl border bg-card p-4 sm:p-5">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold">Hızlı İşlemler</h3>
+            <p className="text-xs text-muted-foreground">Günlük operasyonda en sık kullanılan ekranlar</p>
+          </div>
+          <Link href="/admin/statistics" className="hidden items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-primary sm:flex">
+            Tüm raporlar <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          {quickActions.map((action) => (
+            <Link
+              key={action.href}
+              href={action.href}
+              className="group flex flex-col gap-2 rounded-lg border border-transparent bg-muted/40 p-3 transition-all hover:border-primary/30 hover:bg-card hover:shadow-sm"
+            >
+              <span className="grid h-8 w-8 place-items-center rounded-md bg-card text-primary shadow-sm ring-1 ring-border transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                <action.icon className="h-4 w-4" />
+              </span>
+              <span className="text-sm font-medium leading-tight">{action.label}</span>
+              <span className="text-[11px] leading-tight text-muted-foreground">{action.hint}</span>
+            </Link>
+          ))}
+        </div>
+      </div>
+
+      {/* Günün nabzı */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="rounded-xl border bg-card p-5 lg:col-span-2">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-semibold">
+                <Activity className="h-4 w-4 text-primary" /> Günün Nabzı
+              </h3>
+              <p className="text-xs text-muted-foreground">Son siparişlerin saatlik dağılımı</p>
+            </div>
+            <div className="flex items-center gap-4 text-right">
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Ortalama sepet</p>
+                <p className="text-sm font-semibold tabular-nums">₺{basketAverage.toFixed(2)}</p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Yoğun masa</p>
+                <p className="text-sm font-semibold tabular-nums">
+                  {busiestTable ? `Masa ${busiestTable[0]}` : '—'}
+                </p>
+              </div>
+            </div>
+          </div>
+          {hourlySeries.length === 0 ? (
+            <div className="mt-6 flex h-32 items-center justify-center rounded-lg border border-dashed text-xs text-muted-foreground">
+              Grafik için henüz sipariş verisi yok.
+            </div>
+          ) : (
+            <div className="mt-5 flex h-32 items-end justify-start gap-2 sm:gap-3">
+              {hourlySeries.map((bucket) => {
+                const max = Math.max(...hourlySeries.map((item) => item.total), 1);
+                const height = Math.max(14, Math.round((bucket.total / max) * 96));
+                return (
+                  <div key={bucket.hour} className="group flex w-14 flex-col items-center gap-2">
+                    <span className="text-[10px] font-medium tabular-nums text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100">
+                      ₺{bucket.total.toFixed(0)}
+                    </span>
+                    <div
+                      className="w-full rounded-t-md bg-gradient-to-t from-primary/25 to-primary/70 transition-all group-hover:from-primary/40 group-hover:to-primary"
+                      style={{ height: `${height}px` }}
+                    />
+                    <span className="text-[10px] tabular-nums text-muted-foreground">
+                      {String(bucket.hour).padStart(2, '0')}:00
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="grid gap-3 rounded-xl border bg-card p-5 content-start">
+          <h3 className="text-sm font-semibold">Anlık Durum</h3>
+          {[
+            { label: 'Canlı masa', value: activeTablesCount, icon: Users, hint: 'Şu anda açık' },
+            { label: 'Aktif ürün', value: stats.totalProducts, icon: Package, hint: 'Menüde yayında' },
+            { label: 'Toplam sipariş', value: stats.totalOrders, icon: UtensilsCrossed, hint: 'Tüm zamanlar' },
+          ].map((row) => (
+            <div key={row.label} className="flex items-center gap-3 rounded-lg bg-muted/40 px-3 py-2.5">
+              <span className="grid h-8 w-8 place-items-center rounded-md bg-card text-primary ring-1 ring-border">
+                <row.icon className="h-4 w-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">{row.label}</p>
+                <p className="text-sm font-semibold tabular-nums">{row.value}</p>
+              </div>
+              <span className="text-[10px] text-muted-foreground">{row.hint}</span>
+            </div>
+          ))}
+          <div className="flex items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-[11px] text-muted-foreground">
+            <Clock3 className="h-3.5 w-3.5" />
+            Son güncelleme: {format(new Date(), 'HH:mm')}
+          </div>
+          <Link href="/admin/settings" className="flex items-center justify-between rounded-lg bg-primary/5 px-3 py-2 text-xs font-medium text-primary transition-colors hover:bg-primary/10">
+            <span className="flex items-center gap-2"><Settings2 className="h-3.5 w-3.5" /> Panel ayarları</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
       </div>
 
       <div className="flex flex-col lg:grid lg:grid-cols-7 gap-4">
