@@ -100,3 +100,36 @@ export function resolveCafeId(c: Context<AppEnv>, fallbackParam?: string): strin
   }
   return cafeId;
 }
+
+/** Yalnızca süper admin. */
+export async function requireSuperAdmin(c: Context<AppEnv>, next: Next) {
+  const auth = c.get('auth');
+  if (!auth) throw new HttpError(401, 'Yetkisiz istek');
+  if (auth.role !== 'SUPER_ADMIN') throw new HttpError(403, 'Bu işlem yalnızca süper admin içindir');
+  await next();
+}
+
+/**
+ * İşletme yöneticisi, süper admin veya o işletmenin personeli (garson, kasiyer, mutfak).
+ * Personel ve işletme yöneticisi yalnızca kendi işletmesinin verisine erişebilir.
+ */
+export async function requireStaff(c: Context<AppEnv>, next: Next) {
+  const auth = c.get('auth');
+  if (!auth) throw new HttpError(401, 'Yetkisiz istek');
+  if (!['CAFE_ADMIN', 'SUPER_ADMIN', 'WAITER'].includes(auth.role)) {
+    throw new HttpError(403, 'Bu işlem için yetkiniz yok');
+  }
+  const cafeId = c.req.query('cafeId');
+  if (cafeId && auth.role !== 'SUPER_ADMIN' && auth.cafeId && cafeId !== auth.cafeId) {
+    throw new HttpError(403, 'Başka bir işletmenin verisine erişemezsiniz');
+  }
+  await next();
+}
+
+/** Süper admin dışındaki kullanıcının, kaydın ait olduğu işletmeye erişimi var mı? */
+export function assertSameCafe(auth: AuthUser | undefined, cafeId: string | null | undefined) {
+  if (!auth || auth.role === 'SUPER_ADMIN') return;
+  if (!auth.cafeId || !cafeId || auth.cafeId !== cafeId) {
+    throw new HttpError(403, 'Başka bir işletmenin verisine erişemezsiniz');
+  }
+}

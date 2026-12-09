@@ -2,6 +2,8 @@ name = "qrders-api"
 main = "dist/worker.js"
 compatibility_date = "2026-01-15"
 compatibility_flags = ["nodejs_compat"]
+# Panelden eklenen düz metin değişkenler (CORS_ORIGINS vb.) deploy sırasında silinmesin.
+keep_vars = true
 
 [observability]
 enabled = true
@@ -22,11 +24,23 @@ new_sqlite_classes = ["RealtimeHub"]
 tag = "v2"
 new_sqlite_classes = ["PosAgentHub"]
 
+# Cloudflare Email Service: davet, doğrulama ve şifre sıfırlama e-postaları
+# info@qrders.com.tr adresinden gönderilir. qrders.com.tr alan adının
+# Email Sending için onboard edilmiş olması gerekir (bkz. docs/email-sending.md).
+[[send_email]]
+name = "EMAIL"
+allowed_sender_addresses = ["info@qrders.com.tr"]
+
+[vars]
+MAIL_FROM = "info@qrders.com.tr"
+MAIL_FROM_NAME = "QRders"
+
 [triggers]
 crons = ["*/5 * * * *"]
 
 # Sırlar (wrangler secret put ile eklenir):
-#   DATABASE_URL, JWT_SECRET, REALTIME_SECRET
+#   DATABASE_URL, JWT_SECRET, REALTIME_SECRET, SUPER_ADMIN_REGISTER_KEY
+#   ONESIGNAL_APP_ID, ONESIGNAL_REST_API_KEY (yedek e-posta sağlayıcısı, isteğe bağlı)
 #   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ZONE_ID, CLOUDFLARE_ACCOUNT_ID (Cafe Maili)
 # Değişkenler:
 #   CORS_ORIGINS, EMAIL_DOMAIN

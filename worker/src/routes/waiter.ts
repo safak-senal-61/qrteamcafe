@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { getSql, camelize } from '../db';
-import { requireAuth, requireCafeAdmin } from '../auth';
+import { requireAuth, requireStaff, assertSameCafe } from '../auth';
 import { publish } from '../realtime';
 import { HttpError, type AppEnv } from '../env';
 import { assertIpAllowed, readAccessConfig } from '../access';
@@ -36,7 +36,7 @@ waiter.post('/waiter-calls', async (c) => {
   return c.json(call, 201);
 });
 
-waiter.get('/waiter-calls', requireAuth, requireCafeAdmin, async (c) => {
+waiter.get('/waiter-calls', requireAuth, requireStaff, async (c) => {
   const cafeId = c.req.query('cafeId');
   const status = c.req.query('status');
   if (!cafeId) throw new HttpError(400, 'cafeId gerekli');
@@ -59,9 +59,12 @@ waiter.get('/waiter-calls', requireAuth, requireCafeAdmin, async (c) => {
   return c.json(rows.map((r) => camelize(r)));
 });
 
-waiter.patch('/waiter-calls/:id/complete', requireAuth, requireCafeAdmin, async (c) => {
+waiter.patch('/waiter-calls/:id/complete', requireAuth, requireStaff, async (c) => {
   const id = c.req.param('id');
   const sql = getSql(c.env);
+  const existing = (await sql`select cafe_id from waiter_calls where id = ${id} limit 1`) as any[];
+  if (!existing[0]) throw new HttpError(404, 'Çağrı bulunamadı');
+  assertSameCafe(c.get('auth'), existing[0].cafe_id);
   const rows = (await sql`
     update waiter_calls set status = 'COMPLETED', updated_at = now()
     where id = ${id} returning *

@@ -2,8 +2,16 @@ export interface Env {
   DATABASE_URL: string;
   JWT_SECRET: string;
   REALTIME_SECRET: string;
-  ONESIGNAL_APP_ID: string;
-  ONESIGNAL_REST_API_KEY: string;
+  /** Yedek e-posta sağlayıcısı (OneSignal). */
+  ONESIGNAL_APP_ID?: string;
+  ONESIGNAL_REST_API_KEY?: string;
+  /** Cloudflare Email Service gönderim bağlaması (wrangler.toml → send_email). */
+  EMAIL?: SendEmail;
+  /** Gönderen adresi; varsayılan info@qrders.com.tr */
+  MAIL_FROM?: string;
+  MAIL_FROM_NAME?: string;
+  /** Süper admin kayıt anahtarı (wrangler secret). */
+  SUPER_ADMIN_REGISTER_KEY?: string;
   CORS_ORIGINS?: string;
   /** Cloudflare Email Routing (Cafe Maili) */
   CLOUDFLARE_API_TOKEN?: string;

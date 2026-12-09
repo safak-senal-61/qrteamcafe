@@ -5,6 +5,7 @@ import { signToken, requireAuth } from '../auth';
 import { HttpError, type AppEnv } from '../env';
 import { generateSecret, otpauthUrl, verifyCode } from '../totp';
 import { clientIp } from '../access';
+import { sendEmail, emailConfigured } from '../email';
 
 const auth = new Hono<AppEnv>();
 
@@ -77,34 +78,13 @@ function escapeHtml(value: string): string {
   })[char]!);
 }
 
-async function sendVerificationEmail(
-  appId: string,
-  apiKey: string,
-  to: string,
-  code: string,
-  cafeName: string,
-) {
+async function sendVerificationEmail(env: any, to: string, code: string, cafeName: string) {
   const safeName = escapeHtml(cafeName || 'Yeni İşletme');
-  const response = await fetch('https://api.onesignal.com/notifications?c=email', {
-    method: 'POST',
-    headers: { Authorization: `Key ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      app_id: appId,
-      email_to: [to],
-      email_subject: `${cafeName || 'Yeni İşletme'} - İşletme Doğrulama Kodu`,
-      email_body: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px"><h2 style="color:#b7791f;text-align:center">${safeName} İşletme Başvurusu</h2><p>Merhaba,</p><p>qrders işletme başvurunuzu tamamlamak için aşağıdaki doğrulama kodunu kullanın:</p><div style="background:#fffbeb;padding:18px;text-align:center;border-radius:8px;font-size:28px;font-weight:700;letter-spacing:8px;color:#92400e">${code}</div><p>Bu kod 15 dakika boyunca geçerlidir.</p><p>Bu işlemi siz başlatmadıysanız bu e-postayı dikkate almayın.</p><p style="font-size:12px;color:#888;text-align:center">qrders Yönetim Sistemi</p><a href="[unsubscribe_url]" style="font-size:11px;color:#999">E-posta tercihleri</a></div>`,
-      email_from_name: 'QRders Uygulaması',
-      email_from_address: 'support@qrders.com.tr',
-      email_reply_to_address: 'support@qrders.com.tr',
-      include_unsubscribed: true,
-      disable_email_click_tracking: true,
-    }),
+  await sendEmail(env, {
+    to,
+    subject: `${cafeName || 'Yeni İşletme'} - İşletme Doğrulama Kodu`,
+    html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px"><h2 style="color:#b7791f;text-align:center">${safeName} İşletme Başvurusu</h2><p>Merhaba,</p><p>qrders işletme başvurunuzu tamamlamak için aşağıdaki doğrulama kodunu kullanın:</p><div style="background:#fffbeb;padding:18px;text-align:center;border-radius:8px;font-size:28px;font-weight:700;letter-spacing:8px;color:#92400e">${code}</div><p>Bu kod 15 dakika boyunca geçerlidir.</p><p>Bu işlemi siz başlatmadıysanız bu e-postayı dikkate almayın.</p><p style="font-size:12px;color:#888;text-align:center">QRders · info@qrders.com.tr</p></div>`,
   });
-  if (!response.ok) {
-    const detail = await response.text().catch(() => '');
-    console.error('OneSignal verification email failed:', response.status, detail.slice(0, 500));
-    throw new HttpError(502, 'Doğrulama e-postası gönderilemedi. Lütfen daha sonra tekrar deneyin.');
-  }
 }
 
 /** İşletme kayıt doğrulama kodu gönderimi. */
@@ -115,7 +95,7 @@ auth.post('/auth/send-verification-code', async (c) => {
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new HttpError(400, 'Geçerli bir e-posta adresi giriniz.');
   }
-  if (!c.env.ONESIGNAL_APP_ID || !c.env.ONESIGNAL_REST_API_KEY) throw new HttpError(503, 'OneSignal e-posta servisi yapılandırılmamış.');
+  if (!emailConfigured(c.env)) throw new HttpError(503, 'E-posta servisi yapılandırılmamış.');
 
   const sql = getSql(c.env);
   const existing = await sql`
@@ -132,7 +112,7 @@ auth.post('/auth/send-verification-code', async (c) => {
     values (${email}, ${code}, now() + interval '15 minutes')
     on conflict (email) do update set code = excluded.code, expires_at = excluded.expires_at, created_at = now()
   `;
-  await sendVerificationEmail(c.env.ONESIGNAL_APP_ID, c.env.ONESIGNAL_REST_API_KEY, email, code, cafeName);
+  await sendVerificationEmail(c.env, email, code, cafeName);
   return c.json({ message: 'Doğrulama kodu gönderildi.' });
 });
 
@@ -194,8 +174,7 @@ auth.post('/auth/register', async (c) => {
 
 
 async function sendPasswordResetEmail(
-  appId: string,
-  apiKey: string,
+  env: any,
   to: string,
   code: string,
   displayName: string,
@@ -203,26 +182,11 @@ async function sendPasswordResetEmail(
 ) {
   const safeName = escapeHtml(displayName || (audience === 'admin' ? 'İşletme yöneticisi' : 'Değerli müşterimiz'));
   const title = audience === 'admin' ? 'QRders Şifre Sıfırlama' : 'QRders Hesap Şifre Sıfırlama';
-  const response = await fetch('https://api.onesignal.com/notifications?c=email', {
-    method: 'POST',
-    headers: { Authorization: `Key ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      app_id: appId,
-      email_to: [to],
-      email_subject: title,
-      email_body: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px"><h2 style="color:#2563eb;text-align:center">${title}</h2><p>Merhaba ${safeName},</p><p>Hesabınız için bir şifre sıfırlama talebi aldık. Şifrenizi yenilemek için aşağıdaki kodu kullanın:</p><div style="background:#eff6ff;padding:18px;text-align:center;border-radius:8px;font-size:28px;font-weight:700;letter-spacing:8px;color:#1d4ed8">${code}</div><p>Bu kod 15 dakika boyunca geçerlidir.</p><p>Bu talebi siz yapmadıysanız bu e-postayı dikkate almayın.</p><p style="font-size:12px;color:#888;text-align:center">QRders Destek · support@qrders.com.tr</p><a href="[unsubscribe_url]" style="font-size:11px;color:#999">E-posta tercihleri</a></div>`,
-      email_from_name: 'QRders Uygulaması',
-      email_from_address: 'support@qrders.com.tr',
-      email_reply_to_address: 'support@qrders.com.tr',
-      include_unsubscribed: true,
-      disable_email_click_tracking: true,
-    }),
+  await sendEmail(env, {
+    to,
+    subject: title,
+    html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px"><h2 style="color:#2563eb;text-align:center">${title}</h2><p>Merhaba ${safeName},</p><p>Hesabınız için bir şifre sıfırlama talebi aldık. Şifrenizi yenilemek için aşağıdaki kodu kullanın:</p><div style="background:#eff6ff;padding:18px;text-align:center;border-radius:8px;font-size:28px;font-weight:700;letter-spacing:8px;color:#1d4ed8">${code}</div><p>Bu kod 15 dakika boyunca geçerlidir.</p><p>Bu talebi siz yapmadıysanız bu e-postayı dikkate almayın.</p><p style="font-size:12px;color:#888;text-align:center">QRders Destek · info@qrders.com.tr</p></div>`,
   });
-  if (!response.ok) {
-    const detail = await response.text().catch(() => '');
-    console.error('OneSignal password reset email failed:', response.status, detail.slice(0, 500));
-    throw new HttpError(502, 'Şifre sıfırlama e-postası gönderilemedi. Lütfen daha sonra tekrar deneyin.');
-  }
 }
 
 async function issuePasswordResetCode(
@@ -230,8 +194,8 @@ async function issuePasswordResetCode(
   email: string,
   audience: 'admin' | 'customer',
 ) {
-  if (!c.env.ONESIGNAL_APP_ID || !c.env.ONESIGNAL_REST_API_KEY) {
-    throw new HttpError(503, 'OneSignal e-posta servisi yapılandırılmamış.');
+  if (!emailConfigured(c.env)) {
+    throw new HttpError(503, 'E-posta servisi yapılandırılmamış.');
   }
   const sql = getSql(c.env);
   const code = randomVerificationCode();
@@ -248,8 +212,7 @@ async function issuePasswordResetCode(
   }
 
   await sendPasswordResetEmail(
-    c.env.ONESIGNAL_APP_ID,
-    c.env.ONESIGNAL_REST_API_KEY,
+    c.env,
     user.email,
     code,
     audience === 'admin' ? String(user.cafe_name || user.name || '') : String(user.name || 'Değerli müşterimiz'),
@@ -325,7 +288,35 @@ auth.post('/auth/login', async (c) => {
   `) as any[];
 
   const admin = rows[0];
-  if (!admin) throw new HttpError(401, 'E-posta veya şifre hatalı');
+  if (!admin) {
+    // İşletme yöneticisi değilse süper admin olarak dene.
+    const supers = (await sql`
+      select id, email, password_hash, name from super_admins where lower(email) = ${email} limit 1
+    `) as any[];
+    const sup = supers[0];
+    if (!sup || !(await compare(password, sup.password_hash))) {
+      throw new HttpError(401, 'E-posta veya şifre hatalı');
+    }
+    let superSessionId: string | null = null;
+    if (await ensureAuthSchema(sql)) {
+      try {
+        superSessionId = await createSession(sql, c, sup.id, 'SUPER_ADMIN');
+      } catch (error) {
+        console.error('Oturum kaydı oluşturulamadı', String(error));
+      }
+    }
+    const superToken = await signToken(c.env.JWT_SECRET, {
+      sub: sup.id,
+      ...(superSessionId ? { sid: superSessionId } : {}),
+      email: sup.email,
+      role: 'SUPER_ADMIN',
+    });
+    return c.json({
+      access_token: superToken,
+      token: superToken,
+      user: { id: sup.id, name: sup.name, email: sup.email, role: 'SUPER_ADMIN' },
+    });
+  }
 
   const valid = await compare(password, admin.password_hash);
   if (!valid) throw new HttpError(401, 'E-posta veya şifre hatalı');
