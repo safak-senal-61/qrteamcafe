@@ -3,7 +3,7 @@ import { hash } from 'bcryptjs';
 import { getSql, camelize } from '../db';
 import { requireAuth, requireSuperAdmin } from '../auth';
 import { HttpError, type AppEnv } from '../env';
-import { escapeHtml, sendBulkEmail } from '../email';
+import { escapeHtml, sendBulkEmail, onesignalFrom } from '../email';
 
 /**
  * Süper admin paneli uçları. Eski NestJS `super-admin` modülünün Worker karşılığıdır.
@@ -270,10 +270,15 @@ superAdmin.post('/super-admin/send-announcement-email', requireAuth, requireSupe
   const html = `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px">
 <h2 style="color:#b7791f;text-align:center;margin:0 0 16px">${escapeHtml(subject)}</h2>
 <div style="color:#374151;line-height:1.6">${escapeHtml(content).replace(/\n/g, '<br>')}</div>
-<p style="font-size:12px;color:#888;text-align:center;margin-top:24px">QRders · info@qrders.com.tr</p>
+<p style="font-size:12px;color:#888;text-align:center;margin-top:24px">QRders · ${escapeHtml(onesignalFrom(c.env))}</p>
 </div>`;
 
-  const { sent, failed } = await sendBulkEmail(c.env, recipients, { subject, html });
+  const { sent, failed } = await sendBulkEmail(c.env, recipients, {
+    subject,
+    html,
+    // Toplu duyurularda yanıtlar destek adresine düşer.
+    replyTo: onesignalFrom(c.env),
+  });
   if (!sent) throw new HttpError(502, 'E-postalar gönderilemedi. E-posta servisi ayarlarını kontrol edin.');
   return c.json({
     message: failed

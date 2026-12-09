@@ -60,3 +60,27 @@ MAIL_FROM_NAME = "QRders"
 ```
 
 Gönderen adresini değiştirmek için hem `allowed_sender_addresses` hem `MAIL_FROM` güncellenmelidir.
+
+## Gönderen ve yanıt adresi (davetler)
+
+Davet ve bilgilendirme e-postalarında "kimden" adresi her zaman doğrulanmış
+gönderim alan adında kalır (`info@qrders.com.tr` — Cloudflare, `support@qrders.com.tr`
+— OneSignal). Çünkü Gmail gibi dış adreslerden gönderim SPF/DKIM nedeniyle mümkün değildir.
+
+Yanıt adresi (`Reply-To`) ise alıcıya göre çözülür (`worker/src/mail-identity.ts`):
+
+1. Yöneticinin `ahmet@qrders.com.tr` gibi bir kafe adresi varsa ve yönlendirmesi
+   aktifse (`cafe_emails.forwarding_status = 'ACTIVE'`) davet o adresten gider,
+   yanıtlar da o adrese düşer.
+2. Kafe adresi yoksa e-posta platform adresinden gider, yanıtlar yöneticinin
+   kayıtlı (ör. Gmail) adresine döner.
+3. Hiçbiri yoksa yanıtlar platform destek adresine düşer.
+
+Gönderen görünen adı işletme adıdır, böylece davet "Ahmet'in Kafesi" adına görünür.
+Cloudflare kanalında gerçekten kafe adresinden göndermek isterseniz adresi
+`wrangler.toml` içindeki `allowed_sender_addresses` listesine ekleyip
+`MAIL_ALLOW_ALIAS_FROM = "true"` ayarını açın; aksi halde gönderim platform
+adresinden yapılır ve yanıtlar kafe adresine döner.
+
+Toplu duyurularda (`/super-admin/send-announcement-email`) yanıt adresi
+`support@qrders.com.tr` olur.

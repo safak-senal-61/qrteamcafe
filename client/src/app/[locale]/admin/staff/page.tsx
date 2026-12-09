@@ -81,10 +81,13 @@ export default function StaffPage() {
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await api.post('/waiters/invite', inviteForm);
+      const res = await api.post('/waiters/invite', inviteForm);
+      const sender = (res.data as { sender?: { replyTo?: string } } | undefined)?.sender;
       toast({
         title: 'Başarılı',
-        description: 'Davet gönderildi.',
+        description: sender?.replyTo
+          ? `Davet gönderildi. Yanıtlar ${sender.replyTo} adresine düşer.`
+          : 'Davet gönderildi.',
       });
       setIsInviteOpen(false);
       setInviteForm({
