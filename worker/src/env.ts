@@ -7,7 +7,9 @@ export interface Env {
   ONESIGNAL_REST_API_KEY?: string;
   /** Cloudflare Email Service gönderim bağlaması (wrangler.toml → send_email). */
   EMAIL?: SendEmail;
-  /** Gönderen adresi; varsayılan info@qrders.com.tr */
+  /** OneSignal gönderen adresi; varsayılan support@qrders.com.tr */
+  ONESIGNAL_MAIL_FROM?: string;
+  /** Cloudflare Email Service gönderen adresi; varsayılan info@qrders.com.tr */
   MAIL_FROM?: string;
   MAIL_FROM_NAME?: string;
   /** Süper admin kayıt anahtarı (wrangler secret). */

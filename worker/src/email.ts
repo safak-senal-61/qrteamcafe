@@ -9,8 +9,15 @@ export function escapeHtml(value: string): string {
 export const DEFAULT_MAIL_FROM = 'info@qrders.com.tr';
 export const DEFAULT_MAIL_FROM_NAME = 'QRders';
 
+export const DEFAULT_ONESIGNAL_MAIL_FROM = 'support@qrders.com.tr';
+
 export function mailFrom(env: Env): string {
   return (env.MAIL_FROM || DEFAULT_MAIL_FROM).trim();
+}
+
+/** OneSignal yedek sağlayıcısının gönderen adresi (varsayılan support@qrders.com.tr). */
+export function onesignalFrom(env: Env): string {
+  return (env.ONESIGNAL_MAIL_FROM || DEFAULT_ONESIGNAL_MAIL_FROM).trim();
 }
 
 /** En az bir e-posta sağlayıcısı (Cloudflare Email Service veya OneSignal) tanımlı mı? */
@@ -53,7 +60,7 @@ async function sendViaCloudflare(env: Env, opts: MailOptions) {
 
 /** OneSignal ile gönderim (yedek sağlayıcı). */
 async function sendViaOneSignal(env: Env, opts: MailOptions) {
-  const from = mailFrom(env);
+  const from = onesignalFrom(env);
   const response = await fetch('https://api.onesignal.com/notifications?c=email', {
     method: 'POST',
     headers: { Authorization: `Key ${env.ONESIGNAL_REST_API_KEY}`, 'Content-Type': 'application/json' },
@@ -182,7 +189,7 @@ export async function sendBulkEmail(
     }
     if (!ok && env.ONESIGNAL_APP_ID && env.ONESIGNAL_REST_API_KEY) {
       try {
-        const from = mailFrom(env);
+        const from = onesignalFrom(env);
         const response = await fetch('https://api.onesignal.com/notifications?c=email', {
           method: 'POST',
           headers: { Authorization: `Key ${env.ONESIGNAL_REST_API_KEY}`, 'Content-Type': 'application/json' },

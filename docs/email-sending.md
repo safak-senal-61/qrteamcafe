@@ -10,6 +10,9 @@ ve süper admin duyuruları **info@qrders.com.tr** adresinden gönderilir.
 1. **Cloudflare Email Service** (`send_email` bağlaması, `env.EMAIL`) — birincil.
 2. **OneSignal** (`ONESIGNAL_APP_ID` + `ONESIGNAL_REST_API_KEY`) — yalnızca Cloudflare başarısız olursa
    ya da bağlama yoksa. OneSignal 200 dönüp `errors` verdiğinde de başarısız sayılır.
+   OneSignal birincil değil yedek kanal olduğu için kendi gönderen adresini kullanır:
+   `support@qrders.com.tr` (`ONESIGNAL_MAIL_FROM` ile değiştirilebilir). Cloudflare kanalı
+   `info@qrders.com.tr` adresinden gönderir (`MAIL_FROM`).
 
 Hiçbiri gönderemezse kullanıcıya sade bir hata döner (`502`), ayrıntı Worker loglarına yazılır
 (Cloudflare → Workers → qrders-api → Logs).

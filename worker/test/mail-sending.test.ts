@@ -55,7 +55,23 @@ test('Cloudflare başarısızsa OneSignal yedeğine düşer', async () => {
     { to: 'a@example.com', subject: 'S', html: '<p>x</p>' },
   );
   assert.equal(result.provider, 'onesignal');
-  assert.equal(body.email_from_address, 'info@qrders.com.tr');
+  // OneSignal yedeği kendi gönderen adresini kullanır: support@qrders.com.tr
+  assert.equal(body.email_from_address, 'support@qrders.com.tr');
+  assert.equal(body.email_reply_to_address, 'support@qrders.com.tr');
+});
+
+test('OneSignal gönderen adresi ONESIGNAL_MAIL_FROM ile değiştirilebilir', async () => {
+  const { binding } = fakeBinding('fail');
+  let body: any = null;
+  globalThis.fetch = (async (_url: any, init: any) => {
+    body = JSON.parse(init.body);
+    return new Response(JSON.stringify({ id: 'abc' }), { status: 200 });
+  }) as any;
+  await sendEmail(
+    { EMAIL: binding, ONESIGNAL_APP_ID: 'app', ONESIGNAL_REST_API_KEY: 'key', ONESIGNAL_MAIL_FROM: 'destek@qrders.com.tr' } as any,
+    { to: 'a@example.com', subject: 'S', html: '<p>x</p>' },
+  );
+  assert.equal(body.email_from_address, 'destek@qrders.com.tr');
 });
 
 test('OneSignal 200 dönüp errors verirse başarısız sayılır', async () => {
