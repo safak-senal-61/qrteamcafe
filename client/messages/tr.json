@@ -56,6 +56,94 @@
       "clickToView": "İncelemek için tıklayın",
       "dailyRevenue": "Günlük Ciro",
       "activeTable": "Aktif Masa"
+    },
+    "story": {
+      "kicker": "ÜRÜN DENEYİMİ",
+      "title": "Masadan mutfağa,",
+      "titleEm": "tek akış.",
+      "desc": "QR kodun okutulmasından siparişin servise çıkmasına kadar her adımı kaydırarak izleyin.",
+      "hint": "Kaydırarak ilerleyin",
+      "steps": {
+        "scan": {
+          "label": "01 / QR TARAMA",
+          "title": "Masa kartındaki QR kodu okutun",
+          "desc": "Uygulama indirmeden tarayıcıda açılan menü. Masa numarası otomatik algılanır."
+        },
+        "menu": {
+          "label": "02 / DİJİTAL MENÜ",
+          "title": "Menü kategorileri anında açılır",
+          "desc": "Ürün görselleri, fiyatlar ve alerjen bilgileri tek ekranda; menü her zaman güncel."
+        },
+        "cart": {
+          "label": "03 / SİPARİŞ",
+          "title": "Sepet oluşur, sipariş mutfağa düşer",
+          "desc": "Müşteri siparişi onayladığı an panelde yeni sipariş olarak belirir."
+        },
+        "panel": {
+          "label": "04 / YÖNETİM PANELİ",
+          "title": "Sipariş ve masalar tek ekranda",
+          "desc": "Durum değişiklikleri, masa doluluk bilgisi ve garson çağrıları canlı akar."
+        },
+        "manage": {
+          "label": "05 / OPERASYON",
+          "title": "Menü, personel ve raporlar",
+          "desc": "Fiyat güncellemesinden günlük ciroya kadar işletmenin tamamı aynı panelde."
+        }
+      }
+    },
+    "panelDemo": {
+      "kicker": "YÖNETİM PANELİ",
+      "title": "İşletmenin tamamı",
+      "titleEm": "tek panelde.",
+      "desc": "Aşağıdaki görünüm QRDers panelindeki gerçek modülleri temsil eden bir ürün demosudur; veriler örnektir.",
+      "note": "Örnek verilerle ürün demosu",
+      "revenue": "Günlük ciro",
+      "orders": "Açık sipariş",
+      "tables": "Dolu masa",
+      "avg": "Ortalama sepet",
+      "ordersTitle": "Canlı siparişler",
+      "tablesTitle": "Masa durumu",
+      "chartTitle": "Saatlik sipariş"
+    },
+    "workflow": {
+      "kicker": "AKIŞ",
+      "title": "Tek QR kod, beş adım",
+      "a": "QR Menü",
+      "b": "Dijital Menü",
+      "c": "Sipariş",
+      "d": "Mutfak Ekranı",
+      "e": "Yönetim Paneli"
+    },
+    "modules": {
+      "kicker": "MODÜLLER",
+      "title": "İhtiyacınız olan her modül",
+      "hint": "Yatay kaydırın",
+      "items": {
+        "menu": {
+          "title": "Temassız QR Menü",
+          "desc": "Menü uygulama indirmeden tarayıcıda açılır; içerik her zaman güncel kalır."
+        },
+        "order": {
+          "title": "Mobil Sipariş",
+          "desc": "Müşteri siparişini kendi telefonundan verir, sepet anında panele düşer."
+        },
+        "panel": {
+          "title": "Sipariş Yönetimi",
+          "desc": "Sipariş ve masa durumları tek ekranda, canlı güncellenir."
+        },
+        "waiter": {
+          "title": "Garson Çağrı",
+          "desc": "Masa tek dokunuşla garson çağırır, talep panele bildirim olarak gelir."
+        },
+        "kds": {
+          "title": "Mutfak Ekranı",
+          "desc": "Siparişler mutfak ekranına düşer, hazır durumu anında görünür."
+        },
+        "analytics": {
+          "title": "Raporlar",
+          "desc": "Günlük ciro, en çok satan ürünler ve saatlik yoğunluk raporlanır."
+        }
+      }
     }
   },
   "Navigation": {

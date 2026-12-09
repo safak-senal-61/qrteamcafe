@@ -73,6 +73,55 @@ export default function ScrollFX({ variant = 'page', selectors = [], parallax = 
 
       if (reduce) return;
 
+      // Kelime kelime açılan başlıklar (veri odaklı, tekrar oynamaz).
+      main.querySelectorAll<HTMLElement>('[data-words]').forEach((heading) => {
+        const words = heading.querySelectorAll<HTMLElement>('.qrd-w__i');
+        if (!words.length) return;
+        gsap.set(words, { yPercent: 115, opacity: 0 });
+        ScrollTrigger.create({
+          trigger: heading,
+          start: 'top 88%',
+          once: true,
+          onEnter: () =>
+            gsap.to(words, {
+              yPercent: 0,
+              opacity: 1,
+              duration: 0.9,
+              stagger: 0.045,
+              ease: 'power3.out',
+              clearProps: 'willChange',
+            }),
+        });
+      });
+
+      // Kaydırma ilerlemesiyle soldan sağa çizilen alt çizgiler.
+      main.querySelectorAll<HTMLElement>('[data-underline]').forEach((line) => {
+        gsap.fromTo(
+          line,
+          { scaleX: 0 },
+          {
+            scaleX: 1,
+            ease: 'none',
+            transformOrigin: 'left center',
+            scrollTrigger: { trigger: line, start: 'top 88%', end: 'top 58%', scrub: 0.4 },
+          },
+        );
+      });
+
+      // Görsellerde maske (clip-path) açılışı.
+      main.querySelectorAll<HTMLElement>('[data-mask]').forEach((frame) => {
+        gsap.fromTo(
+          frame,
+          { clipPath: 'inset(0 0 100% 0)' },
+          {
+            clipPath: 'inset(0 0 0% 0)',
+            duration: 1.15,
+            ease: 'power3.inOut',
+            scrollTrigger: { trigger: frame, start: 'top 86%', once: true },
+          },
+        );
+      });
+
       const list = variant === 'home' ? HOME_SELECTORS : PAGE_SELECTORS;
       const targets = new Set<HTMLElement>();
       [...list, ...selectors].forEach((selector) => {
@@ -155,12 +204,31 @@ export function HeroIntro() {
     if (!hero) return;
 
     const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
+    const words = hero.querySelectorAll<HTMLElement>('.qrd-home__hero h1 .qrd-w__i');
     tl.from('.qrd-home__eyebrow', { y: 14, opacity: 0, duration: 0.6 })
-      .from('.qrd-home__hero h1', { y: 30, opacity: 0, duration: 0.95 }, '-=0.3')
+      .from(
+        words.length ? words : '.qrd-home__hero h1',
+        { yPercent: 118, y: 0, opacity: 0, duration: 0.95, stagger: words.length ? 0.07 : 0, ease: 'power3.out' },
+        '-=0.32',
+      )
       .from('.qrd-home__hero-copy > p', { y: 22, opacity: 0, duration: 0.7 }, '-=0.6')
       .from('.qrd-home__hero-actions', { y: 18, opacity: 0, duration: 0.6 }, '-=0.45')
       .from('.qrd-home__hero-note', { opacity: 0, duration: 0.6 }, '-=0.4')
       .from('.qrd-home__visual', { y: 36, opacity: 0, scale: 0.985, duration: 1 }, '-=1.05');
+
+    // Kahraman bölümü terk edilirken içerik yumuşakça geri çekilir.
+    gsap.to('.qrd-home__hero-copy', {
+      y: -60,
+      opacity: 0.35,
+      ease: 'none',
+      scrollTrigger: { trigger: '.qrd-home__hero', start: 'top top', end: 'bottom top', scrub: true },
+    });
+    gsap.to('.qrd-home__visual', {
+      y: -90,
+      scale: 0.965,
+      ease: 'none',
+      scrollTrigger: { trigger: '.qrd-home__hero', start: 'top top', end: 'bottom top', scrub: true },
+    });
   }, []);
 
   return null;

@@ -3,16 +3,21 @@
 import { useState } from 'react';
 import MobileNav from '@/components/mobile-nav';
 import { Link } from '@/navigation';
-import { QrCode, Utensils, Smartphone, CheckCircle2, Zap, LayoutDashboard, Users, BarChart3, Clock, Globe, Wallet, ChevronRight, ArrowRight } from 'lucide-react';
-import { LazyMotion, domAnimation, m, Variants } from 'framer-motion';
+import { QrCode, Smartphone, Zap, LayoutDashboard, Users, BarChart3, Clock, Globe, Wallet, ChevronRight, ArrowRight } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 
 const PanelGallery = dynamic(() => import('@/components/ui/panel-gallery'), { ssr: false });
-const LottieAnimation = dynamic(() => import('@/components/ui/LottieAnimation'), { ssr: false });
 import { useTranslations } from 'next-intl';
 import LanguageSwitcher from '@/components/language-switcher';
 import ScrollFX, { HeroIntro } from '@/components/motion/scroll-fx';
+import { SplitWords } from '@/components/motion/split-words';
+import HeroPhone from '@/components/motion/hero-phone';
+import ProductStory from '@/components/motion/product-story';
+import WorkflowFlow from '@/components/motion/workflow-flow';
+import DashboardDemo from '@/components/motion/dashboard-demo';
+import ModuleRail from '@/components/motion/module-rail';
+import PointerTilt from '@/components/motion/pointer-tilt';
 
 export default function Home() {
   const t = useTranslations('HomePage');
@@ -72,64 +77,19 @@ export default function Home() {
     },
   ];
 
-  // Animation Variants
-  const containerVariants: Variants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: {
-        staggerChildren: 0.1,
-        delayChildren: 0.3,
-      },
-    },
-  };
-
-  const itemVariants: Variants = {
-    hidden: { y: 20, opacity: 0 },
-    visible: {
-      y: 0,
-      opacity: 1,
-      transition: {
-        type: 'spring',
-        stiffness: 100,
-      },
-    },
-  };
-
-  const floatVariants: Variants = {
-    animate: {
-      y: [0, -15, 0],
-      transition: {
-        duration: 4,
-        repeat: Infinity,
-        ease: "easeInOut"
-      }
-    }
-  };
-
-  const floatVariantsReverse: Variants = {
-    animate: {
-      y: [0, 15, 0],
-      transition: {
-        duration: 5,
-        repeat: Infinity,
-        ease: "easeInOut",
-        delay: 0.5
-      }
-    }
-  };
-
   return (
     <div className="qrd-home min-h-screen flex flex-col">
-      <LazyMotion features={domAnimation}>
         <HeroIntro />
         <ScrollFX variant="home" />
+        <PointerTilt />
         <header className="qrd-home__header">
           <div className="qrd-home__nav">
             <Link href="/" className="qrd-home__brand"><Image src="/logo/logo.svg" alt="QrDers" width={42} height={42} unoptimized/><span>qrders<span>.</span></span></Link>
             <nav className="qrd-home__links">
               <a href="#cozumler">{t('whyqrders')}</a>
+              <a href="#deneyim">{t('story.kicker')}</a>
               <a href="#isleyis">{t('notJustMenu')}</a>
+              <a href="#panel">{t('panelDemo.kicker')}</a>
             </nav>
             <div className="qrd-home__actions">
               <LanguageSwitcher />
@@ -142,9 +102,10 @@ export default function Home() {
 
         <main className="flex-1">
           <section className="qrd-home__hero">
+            <div className="qrd-home__ambient" aria-hidden="true"><i /><i /><i /></div>
             <div className="qrd-home__hero-copy">
               <div className="qrd-home__eyebrow"><span/> {t('futureOfDining')}</div>
-              <h1>{t('title')}<br/><em>{t('innovation')}</em></h1>
+              <h1><SplitWords text={t('title')} /><br/><em><SplitWords text={t('innovation')} /></em></h1>
               <p>{t('subtitle')}</p>
               <div className="qrd-home__hero-actions">
                 <Link href="/admin/login" className="qrd-home__primary">{t('getStarted')} <ArrowRight size={17}/></Link>
@@ -152,6 +113,7 @@ export default function Home() {
               </div>
               <div className="qrd-home__hero-note"><span>01</span> QRDERS / HOSPITALITY OPERATIONS</div>
             </div>
+            <div className="qrd-home__stagewrap">
             <figure className="qrd-home__visual qrd-home__visual--photo">
               <Image src="/images/hero-table.jpg" alt="Kafe masasında QR kodlu masa kartı, Türk kahvesi ve su" fill sizes="(max-width:900px) 92vw, 42vw" priority className="qrd-home__visual-img"/>
               <figcaption className="qrd-home__photo-card">
@@ -161,12 +123,16 @@ export default function Home() {
               </figcaption>
               <div className="qrd-home__visual-bottom"><QrCode size={17}/><span>Masa 12 · Menü 3 saniyede açıldı</span></div>
             </figure>
+            <HeroPhone />
+            </div>
           </section>
 
           <section className="qrd-home__benefits">
             <div className="qrd-home__benefit-label">DAHA AKICI BİR İŞLETME</div>
             {benefits.map((benefit,index)=><div className="qrd-home__benefit" key={index}><span>0{index+1}</span><div>{benefit.text}</div></div>)}
           </section>
+
+          <WorkflowFlow />
 
           <section id="cozumler" className="qrd-home__features">
             <div className="qrd-home__section-head"><div><div className="qrd-home__eyebrow"><span/> QRDERS İLE NELER DEĞİŞİR?</div><h2>{t('whyqrders')}</h2></div><p>{t('whyqrdersDesc')}</p></div>
@@ -175,9 +141,11 @@ export default function Home() {
             </div>
           </section>
 
+          <ProductStory />
+
           <section id="isleyis" className="qrd-home__operation">
             <div className="qrd-home__operation-copy"><div className="qrd-home__eyebrow"><span/> SADECE QR MENÜ DEĞİL</div><h2>{t('notJustMenu')} <em>{t('fullOperation')}</em></h2><p>{t('operationDesc')}</p><ul>{[t('showcaseList.liveTracking'),t('showcaseList.kds'),t('showcaseList.waiterCall'),t('showcaseList.multiLang')].map((item,i)=><li key={i}><span>0{i+1}</span>{item}</li>)}</ul><button type="button" className="qrd-home__gallery-link" onClick={()=>setIsGalleryOpen(true)}>{t('discoverFeatures')} <ArrowRight size={16}/></button></div>
-            <figure className="qrd-home__operation-art qrd-home__operation-art--photo">
+            <figure className="qrd-home__operation-art qrd-home__operation-art--photo" data-mask>
               <Image src="/images/kitchen-pass.jpg" alt="Restoran mutfağında servis tezgahı" fill sizes="(max-width:900px) 100vw, 50vw" className="qrd-home__visual-img"/>
               <figcaption className="qrd-home__art-overlay">
                 <div className="qrd-home__art-label">01 / SERVİS AKIŞI</div>
@@ -187,10 +155,13 @@ export default function Home() {
             </figure>
           </section>
 
+          <DashboardDemo />
+
+          <ModuleRail />
+
           <section className="qrd-home__cta"><div><div className="qrd-home__eyebrow"><span/> İŞİNİZİ BİR ADIM İLERİ TAŞIYIN</div><h2>{t('readyToMove')} <em>{t('readyToMoveHighlight')}</em></h2><p>{t('readyToMoveDesc')}</p></div><div className="qrd-home__cta-actions"><Link href="/admin/login" className="qrd-home__primary">{t('cta')} <ArrowRight size={17}/></Link><Link href="/contact" className="qrd-home__text-link">{t('contactUs')} <ChevronRight size={16}/></Link></div></section>
         </main>
         <PanelGallery isOpen={isGalleryOpen} onClose={()=>setIsGalleryOpen(false)}/>
-      </LazyMotion>
     </div>
   );
 }

@@ -55,6 +55,94 @@
       "clickToView": "Click to examine",
       "dailyRevenue": "Daily Revenue",
       "activeTable": "Active Tables"
+    },
+    "story": {
+      "kicker": "PRODUCT EXPERIENCE",
+      "title": "From the table to the kitchen,",
+      "titleEm": "one flow.",
+      "desc": "Scroll through every step, from scanning the QR code to the order reaching service.",
+      "hint": "Scroll to advance",
+      "steps": {
+        "scan": {
+          "label": "01 / QR SCAN",
+          "title": "Scan the QR code on the table card",
+          "desc": "A menu that opens in the browser, no app install. The table number is detected automatically."
+        },
+        "menu": {
+          "label": "02 / DIGITAL MENU",
+          "title": "Categories open instantly",
+          "desc": "Product photos, prices and allergen info on one screen; the menu is always current."
+        },
+        "cart": {
+          "label": "03 / ORDER",
+          "title": "The cart builds, the kitchen receives it",
+          "desc": "The moment the guest confirms, the order appears in the dashboard."
+        },
+        "panel": {
+          "label": "04 / DASHBOARD",
+          "title": "Orders and tables on one screen",
+          "desc": "Status changes, table occupancy and waiter calls stream in live."
+        },
+        "manage": {
+          "label": "05 / OPERATIONS",
+          "title": "Menu, staff and reports",
+          "desc": "From price updates to daily revenue, the whole business lives in the same dashboard."
+        }
+      }
+    },
+    "panelDemo": {
+      "kicker": "DASHBOARD",
+      "title": "Your whole business",
+      "titleEm": "in one panel.",
+      "desc": "This view is a product demo representing real QRDers dashboard modules; the data is illustrative.",
+      "note": "Product demo with sample data",
+      "revenue": "Daily revenue",
+      "orders": "Open orders",
+      "tables": "Occupied tables",
+      "avg": "Average basket",
+      "ordersTitle": "Live orders",
+      "tablesTitle": "Table status",
+      "chartTitle": "Orders by hour"
+    },
+    "workflow": {
+      "kicker": "FLOW",
+      "title": "One QR code, five steps",
+      "a": "QR Menu",
+      "b": "Digital Menu",
+      "c": "Order",
+      "d": "Kitchen Display",
+      "e": "Dashboard"
+    },
+    "modules": {
+      "kicker": "MODULES",
+      "title": "Every module you need",
+      "hint": "Scroll horizontally",
+      "items": {
+        "menu": {
+          "title": "Contactless QR Menu",
+          "desc": "The menu opens in the browser with no app install; content is always current."
+        },
+        "order": {
+          "title": "Mobile Ordering",
+          "desc": "Guests order from their own phone and the cart lands in the dashboard instantly."
+        },
+        "panel": {
+          "title": "Order Management",
+          "desc": "Orders and table states update live on a single screen."
+        },
+        "waiter": {
+          "title": "Waiter Call",
+          "desc": "A table calls the waiter with one tap and the request arrives as a dashboard alert."
+        },
+        "kds": {
+          "title": "Kitchen Display",
+          "desc": "Orders reach the kitchen screen and readiness updates immediately."
+        },
+        "analytics": {
+          "title": "Reports",
+          "desc": "Daily revenue, best sellers and hourly demand are reported."
+        }
+      }
     }
   },
   "Navigation": {
