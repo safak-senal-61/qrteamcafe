@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { sendContactEmail } from '@/actions/contact';
 import PublicHeader from '@/components/public-header';
+import ScrollFX from '@/components/motion/scroll-fx';
 
 const fieldClass =
   'w-full border border-[rgba(28,35,30,.24)] bg-transparent px-4 py-3.5 text-sm text-[#1c231e] outline-none transition-colors placeholder:text-[#9aa093] focus:border-[#b4603c]';
@@ -72,6 +73,7 @@ export default function ContactPage() {
   return (
     <div className="qrd-page">
       <PublicHeader />
+      <ScrollFX variant="page" />
 
       <main>
         <section className="qrd-wrap qrd-hero" style={{ alignItems: 'center' }}>

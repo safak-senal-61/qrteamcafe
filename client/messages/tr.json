@@ -484,7 +484,24 @@
         "cto": "CTO",
         "productManager": "Ürün Müdürü",
         "designLead": "Tasarım Lideri"
+      },
+      "note": "qrders küçük bir ekiple çalışır. Kurulumdan eğitime, destekten ürün geliştirmeye kadar aynı kişilerle muhatap olursunuz; sorununuz bir çağrı merkezinde değil, onu kuran ekibin masasında çözülür.",
+      "members": {
+        "safak": {
+          "role": "Kurucu",
+          "bio": "Ürünün ve platformun teknik tarafını yönetiyor. Menüden mutfağa uzanan akışı sahadan gelen geri bildirimle birlikte kuruyor."
+        },
+        "furkan": {
+          "role": "Kurucu Ortak",
+          "bio": "İşletmelerle birlikte çalışıyor; kurulum, personel eğitimi ve günlük operasyonun qrders'a geçişini yönetiyor."
+        }
       }
+    },
+    "quote": {
+      "text": "İyi bir menü, doğru servis akışıyla",
+      "highlight": "anlam kazanır.",
+      "label": "Saha notu",
+      "source": "Her kurulumda mutfağın ve salonun ritmine göre ayarlıyoruz. Teknoloji görünmez kalırsa işini yapıyor demektir."
     }
   },
   "FeaturesPage": {
@@ -529,10 +546,28 @@
       "accounting": "Muhasebe"
     },
     "items": {
-      "pos": ["Micros", "Simpra", "Omni", "Vectron"],
-      "payment": ["Iyzico", "Stripe", "PayTR", "Garanti Sanal POS"],
-      "delivery": ["Yemeksepeti", "GetirYemek", "Trendyol Yemek"],
-      "accounting": ["Paraşüt", "Logo", "Mikro"]
+      "pos": [
+        "Micros",
+        "Simpra",
+        "Omni",
+        "Vectron"
+      ],
+      "payment": [
+        "Iyzico",
+        "Stripe",
+        "PayTR",
+        "Garanti Sanal POS"
+      ],
+      "delivery": [
+        "Yemeksepeti",
+        "GetirYemek",
+        "Trendyol Yemek"
+      ],
+      "accounting": [
+        "Paraşüt",
+        "Logo",
+        "Mikro"
+      ]
     }
   },
   "RoadmapPage": {

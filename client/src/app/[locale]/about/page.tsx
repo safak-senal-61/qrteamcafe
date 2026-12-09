@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { Link } from '@/navigation';
 import { useTranslations } from 'next-intl';
-import { ArrowRight, ArrowUpRight, Shield, Lightbulb, Heart } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Shield, Lightbulb, Heart, Instagram } from 'lucide-react';
 import { API_URL } from '@/lib/api';
 import PublicHeader from '@/components/public-header';
+import ScrollFX from '@/components/motion/scroll-fx';
 
 interface StatsData {
   activeCafes: number;
@@ -14,6 +15,23 @@ interface StatsData {
   totalOrders: number;
   uniqueCities: number;
 }
+
+const TEAM = [
+  {
+    key: 'safak',
+    name: 'Şafak Şenal',
+    photo: '/personel/safak-senal.jpg',
+    instagram: 'safak.senall',
+    objectPosition: 'center 14%',
+  },
+  {
+    key: 'furkan',
+    name: 'Furkan Erdoğan',
+    photo: '/personel/furkan-erdogan.jpg',
+    instagram: null,
+    objectPosition: 'center 22%',
+  },
+] as const;
 
 export default function AboutPage() {
   const t = useTranslations('AboutPage');
@@ -68,11 +86,12 @@ export default function AboutPage() {
 
   return (
     <div className="qrd-page">
+      <ScrollFX variant="page" />
       <PublicHeader />
 
       <main>
         <section className="qrd-wrap qrd-hero">
-          <div>
+          <div data-reveal>
             <div className="qrd-kicker">{t('hero.badge')}</div>
             <h1 className="qrd-display" style={{ fontSize: 'clamp(42px,5.6vw,80px)' }}>
               {t('hero.title')} <em>{t('hero.titleHighlight')}</em>
@@ -88,7 +107,7 @@ export default function AboutPage() {
             </div>
           </div>
 
-          <figure className="qrd-figure qrd-figure--tall">
+          <figure className="qrd-figure qrd-figure--tall" data-reveal="soft">
             <div className="qrd-figure__frame">
               <Image
                 src="/images/cafe-interior.jpg"
@@ -118,7 +137,7 @@ export default function AboutPage() {
 
         <section className="qrd-section">
           <div className="qrd-wrap qrd-split">
-            <div>
+            <div data-reveal>
               <div className="qrd-kicker">02 — Yaklaşım</div>
               <h2 className="qrd-display" style={{ fontSize: 'clamp(32px,4vw,52px)', marginTop: 18 }}>
                 {t('mission.title')} <em>{t('mission.highlight')}</em>
@@ -131,7 +150,7 @@ export default function AboutPage() {
               </ul>
             </div>
 
-            <div>
+            <div data-reveal>
               <div className="qrd-kicker">03 — Vizyon</div>
               <h3 className="qrd-display" style={{ fontSize: 'clamp(26px,2.8vw,36px)', marginTop: 18 }}>
                 {t('vision.title')}
@@ -165,7 +184,7 @@ export default function AboutPage() {
               <p>{t('values.subtitle')}</p>
             </div>
 
-            <div className="qrd-rows">
+            <div className="qrd-rows" data-reveal-group>
               {values.map((value, index) => (
                 <article className="qrd-row" key={value.title} style={{ gridTemplateColumns: '52px 40px minmax(180px,.85fr) 1.3fr' }}>
                   <span className="qrd-row__idx">{String(index + 1).padStart(2, '0')}</span>
@@ -178,46 +197,73 @@ export default function AboutPage() {
           </div>
         </section>
 
-        <section className="qrd-section">
-          <div className="qrd-wrap qrd-split" style={{ alignItems: 'center' }}>
-            <figure className="qrd-figure" style={{ margin: 0 }}>
-              <div className="qrd-figure__frame" style={{ aspectRatio: '4 / 5', maxWidth: 420 }}>
-                <Image
-                  src="/personel/Furkan_Erdogan.png"
-                  alt="Furkan Erdoğan"
-                  fill
-                  sizes="(max-width:1000px) 60vw, 320px"
-                  style={{ objectPosition: 'center top' }}
-                />
-              </div>
-              <figcaption>
-                <span><b>Ekip</b></span>
-                <span>{t('team.roles.founder')}</span>
-              </figcaption>
-            </figure>
-            <div>
-              <div className="qrd-kicker">05 — Ekip</div>
-              <h2 className="qrd-display" style={{ fontSize: 'clamp(30px,3.6vw,48px)', marginTop: 18 }}>
-                {t('team.title')}
-              </h2>
-              <p className="qrd-lede" style={{ marginTop: 18 }}>{t('team.subtitle')}</p>
-              <ul className="qrd-list">
-                <li><span>—</span>Furkan Erdoğan · {t('team.roles.founder')}</li>
-                <li><span>—</span>{t('hero.buttonContact')} · qrders.com.tr</li>
-              </ul>
+        <section className="qrd-wrap" aria-label={t('team.title')}>
+          <div className="qrd-quote" data-reveal>
+            <blockquote>
+              {t('quote.text')} <em>{t('quote.highlight')}</em>
+            </blockquote>
+            <div className="qrd-quote__meta">
+              <b>{t('quote.label')}</b>
+              <span>{t('quote.source')}</span>
             </div>
           </div>
         </section>
 
+        <section className="qrd-section" id="ekip" style={{ paddingTop: 0 }}>
+          <div className="qrd-wrap">
+            <div className="qrd-section__head">
+              <div data-reveal>
+                <div className="qrd-kicker">05 — Ekip</div>
+                <h2 className="qrd-display">{t('team.title')}</h2>
+              </div>
+              <p data-reveal>{t('team.subtitle')}</p>
+            </div>
+
+            <div className="qrd-team">
+              {TEAM.map((member, index) => (
+                <article className="qrd-member" key={member.key} data-reveal>
+                  <div className="qrd-member__media">
+                    <span className="qrd-member__idx">{String(index + 1).padStart(2, '0')}</span>
+                    <Image
+                      src={member.photo}
+                      alt={`${member.name} — ${t(`team.members.${member.key}.role`)}`}
+                      fill
+                      sizes="(max-width:820px) 92vw, 44vw"
+                      style={{ objectPosition: member.objectPosition }}
+                    />
+                  </div>
+                  <div className="qrd-member__body">
+                    <h3>{member.name}</h3>
+                    <span className="qrd-member__role">{t(`team.members.${member.key}.role`)}</span>
+                    <p>{t(`team.members.${member.key}.bio`)}</p>
+                    {member.instagram ? (
+                      <a
+                        className="qrd-member__ig"
+                        href={`https://instagram.com/${member.instagram}`}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                      >
+                        <Instagram size={15} /> @{member.instagram}
+                      </a>
+                    ) : null}
+                  </div>
+                </article>
+              ))}
+            </div>
+
+            <p className="qrd-team__note" data-reveal>{t('team.note')}</p>
+          </div>
+        </section>
+
         <section className="qrd-wrap qrd-cta">
-          <div>
+          <div data-reveal>
             <div className="qrd-kicker">06 — İletişim</div>
             <h2 className="qrd-display">
               {home('readyToMove')} <em>{home('readyToMoveHighlight')}</em>
             </h2>
             <p>{home('readyToMoveDesc')}</p>
           </div>
-          <div className="qrd-actions" style={{ marginTop: 0 }}>
+          <div className="qrd-actions" style={{ marginTop: 0 }} data-reveal>
             <Link href="/admin/register" className="qrd-btn">
               {home('getStarted')} <ArrowRight size={16} />
             </Link>

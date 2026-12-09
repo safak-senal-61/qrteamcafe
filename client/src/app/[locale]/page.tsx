@@ -12,6 +12,7 @@ const PanelGallery = dynamic(() => import('@/components/ui/panel-gallery'), { ss
 const LottieAnimation = dynamic(() => import('@/components/ui/LottieAnimation'), { ssr: false });
 import { useTranslations } from 'next-intl';
 import LanguageSwitcher from '@/components/language-switcher';
+import ScrollFX, { HeroIntro } from '@/components/motion/scroll-fx';
 
 export default function Home() {
   const t = useTranslations('HomePage');
@@ -121,6 +122,8 @@ export default function Home() {
   return (
     <div className="qrd-home min-h-screen flex flex-col">
       <LazyMotion features={domAnimation}>
+        <HeroIntro />
+        <ScrollFX variant="home" />
         <header className="qrd-home__header">
           <div className="qrd-home__nav">
             <Link href="/" className="qrd-home__brand"><Image src="/logo/logo.svg" alt="QrDers" width={42} height={42} unoptimized/><span>qrders<span>.</span></span></Link>
