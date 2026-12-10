@@ -59,21 +59,27 @@ diag.get('/diag/ratelimit', async (c) => {
   const expected = String(c.env.SUPER_ADMIN_REGISTER_KEY || '');
   if (!keyMatches(c.req.query('key'), expected)) return c.json({ message: 'Yetkisiz' }, 401);
 
-  const limiter = c.env.AUTH_LIMITER;
-  if (!limiter) return c.json({ ok: false, error: 'AUTH_LIMITER bağlaması yok' }, 500);
+  const rooms = c.env.RATE_LIMITER;
+  if (!rooms) return c.json({ ok: false, error: 'RATE_LIMITER bağlaması yok' }, 500);
 
   const n = Math.min(Math.max(Number(c.req.query('n') ?? 12), 1), 40);
   const key = c.req.query('probe') ?? `diag-${Date.now()}`;
+  const stub = rooms.get(rooms.idFromName('diag'));
   const results: boolean[] = [];
+  let retryAfter = 0;
+
   for (let i = 0; i < n; i += 1) {
-    const { success } = await limiter.limit({ key });
-    results.push(success);
+    const res = await stub.fetch('https://ratelimit/check', {
+      method: 'POST',
+      body: JSON.stringify({ key, limit: 10, periodSeconds: 60 }),
+    });
+    const data = (await res.json()) as { allowed: boolean; retryAfter: number };
+    results.push(data.allowed);
+    if (!data.allowed) retryAfter = data.retryAfter;
   }
-  // Tek çağrılık mod: ayrı HTTP istekleri arasında sayacın birikip
-  // birikmediğini ölçmek için kullanılır (n=1).
 
   const blocked = results.filter((ok) => !ok).length;
-  return c.json({ ok: blocked > 0, calls: n, allowed: n - blocked, blocked, results });
+  return c.json({ ok: blocked > 0, calls: n, allowed: n - blocked, blocked, retryAfter, results });
 });
 
 export default diag;

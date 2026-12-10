@@ -26,6 +26,7 @@ import { authRateLimit } from './ratelimit';
 
 export { RealtimeHub } from './realtime';
 export { PosAgentHub } from './payments/agent';
+export { RateLimiter } from './rateLimiter';
 
 const app = new Hono<AppEnv>();
 
