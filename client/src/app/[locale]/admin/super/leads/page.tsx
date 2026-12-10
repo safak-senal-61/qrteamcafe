@@ -373,7 +373,7 @@ export default function LeadsPage() {
           <Kpi label="E-postalı" value={totals.with_email} icon={<Mail className="size-4" />} tone="violet" />
           <Kpi label="Web siteli" value={totals.with_website} icon={<Globe className="size-4" />} tone="sky" />
           <Kpi label="Web sitesiz" value={totals.without_website} icon={<Globe className="size-4" />} tone="amber" />
-          <Kpi label="Ortalama puan" value={money(totals.avg_rating)} icon={<Star className="size-4" />} tone="yellow" />
+          <Kpi label="Ortalama puan" value={totals.avg_rating} icon={<Star className="size-4" />} tone="yellow" />
           <Kpi label="Yüksek potansiyel" value={totalHigh} icon={<Flame className="size-4" />} tone="emerald" />
           <Kpi label="Müşteriye dönen" value={totals.converted} icon={<BadgeCheck className="size-4" />} tone="emerald" />
         </section>
@@ -1309,7 +1309,7 @@ function DiscoverDialog({
         <span>
           <span className="font-medium">Web sitesi zenginleştirme</span>
           <span className="block text-xs text-slate-500">
-            Herkese açık iletişim sayfalarından e-posta ve telefon çıkarılır (ilk 20 site).
+            Herkese açık iletişim sayfalarından e-posta ve telefon çıkarılır (ilk birkaç site).
           </span>
         </span>
       </label>
