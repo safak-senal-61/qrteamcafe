@@ -4,6 +4,7 @@ import { optionalAuth, requireAuth, requireCafeAdmin } from '../auth';
 import { refreshActiveTables } from '../realtime';
 import { cachedJson, purgeCache } from '../cache';
 import { HttpError, type AppEnv } from '../env';
+import { assertUnderLimit, withEntitlement } from '../entitlements';
 
 const menu = new Hono<AppEnv>();
 
@@ -173,7 +174,9 @@ async function tablesPayload(env: any, cafeId: string) {
   }));
 }
 
-menu.post('/tables', requireAuth, requireCafeAdmin, async (c) => {
+menu.post('/tables', requireAuth, requireCafeAdmin, withEntitlement, async (c) => {
+  const entitlement = c.get('entitlement');
+  if (entitlement) assertUnderLimit(entitlement, 'tables');
   const cafeId = c.req.query('cafeId');
   if (!cafeId) throw new HttpError(400, 'cafeId gerekli');
   const body = (await c.req.json().catch(() => null)) as Record<string, any> | null;

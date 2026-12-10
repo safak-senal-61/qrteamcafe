@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { getSql, camelize } from '../db';
 import { requireAuth, requireCafeAdmin, resolveCafeId } from '../auth';
 import { HttpError, type AppEnv } from '../env';
+import { assertUnderLimit, withEntitlement } from '../entitlements';
 import { saveMedia } from './media';
 
 /**
@@ -126,7 +127,7 @@ async function loadProduct(sql: any, id: string) {
   return { ...p, image: p.imageUrl ?? null, recommendations: recs.map((r) => ({ id: r.id })) };
 }
 
-catalog.post('/products', ...guard, async (c) => {
+catalog.post('/products', ...guard, withEntitlement, async (c) => {
   const cafeId = adminCafeId(c);
   const body = (await c.req.json().catch(() => null)) as Record<string, any> | null;
   const name = String(body?.name ?? '').trim();
@@ -135,6 +136,9 @@ catalog.post('/products', ...guard, async (c) => {
   if (!name) throw new HttpError(400, 'Ürün adı gerekli');
   if (!categoryId) throw new HttpError(400, 'Kategori seçiniz');
   if (price === null || price < 0) throw new HttpError(400, 'Geçerli bir fiyat giriniz');
+
+  const entitlement = c.get('entitlement');
+  if (entitlement) assertUnderLimit(entitlement, 'products');
 
   const sql = getSql(c.env);
   const cat = (await sql`select id from categories where id = ${categoryId} and cafe_id = ${cafeId} limit 1`) as any[];

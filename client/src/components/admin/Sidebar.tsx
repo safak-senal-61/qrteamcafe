@@ -19,7 +19,11 @@ import {
   Mail,
   ShieldCheck,
   Search,
+  Lock,
+  KeyRound,
 } from 'lucide-react';
+import { planName, type EffectivePlan, type FeatureKey } from '@/lib/plans';
+import { usePlan } from '@/providers/PlanProvider';
 import { Button } from '@/components/ui/button';
 import { ReportIssueDialog } from './ReportIssueDialog';
 
@@ -32,14 +36,16 @@ interface CafeData {
   isSubscriptionActive?: boolean;
 }
 
-const menuGroups: { label: string; items: { title: string; href: string; icon: typeof LayoutDashboard }[] }[] = [
+type MenuItem = { title: string; href: string; icon: typeof LayoutDashboard; feature?: FeatureKey };
+
+const menuGroups: { label: string; items: MenuItem[] }[] = [
   {
     label: 'Operasyon',
     items: [
       { title: 'Panel', href: '/admin/dashboard', icon: LayoutDashboard },
       { title: 'Siparişler', href: '/admin/orders', icon: Receipt },
-      { title: 'Garson Çağrıları', href: '/admin/waiter-calls', icon: Bell },
-      { title: 'POS Cihazı', href: '/admin/pos', icon: CreditCard },
+      { title: 'Garson Çağrıları', href: '/admin/waiter-calls', icon: Bell, feature: 'waiter_calls' },
+      { title: 'POS Cihazı', href: '/admin/pos', icon: CreditCard, feature: 'pos' },
     ],
   },
   {
@@ -47,22 +53,23 @@ const menuGroups: { label: string; items: { title: string; href: string; icon: t
     items: [
       { title: 'Ürünler', href: '/admin/products', icon: UtensilsCrossed },
       { title: 'Masalar & QR', href: '/admin/tables', icon: QrCode },
-      { title: 'Şablonlar', href: '/admin/templates', icon: LayoutTemplate },
+      { title: 'Şablonlar', href: '/admin/templates', icon: LayoutTemplate, feature: 'templates' },
     ],
   },
   {
     label: 'Analiz',
     items: [
-      { title: 'İstatistikler & Stoklar', href: '/admin/statistics', icon: TrendingUp },
-      { title: 'Değerlendirmeler', href: '/admin/reviews', icon: MessageSquare },
+      { title: 'İstatistikler & Stoklar', href: '/admin/statistics', icon: TrendingUp, feature: 'statistics' },
+      { title: 'Değerlendirmeler', href: '/admin/reviews', icon: MessageSquare, feature: 'reviews' },
     ],
   },
   {
     label: 'Yönetim',
     items: [
-      { title: 'Personel', href: '/admin/staff', icon: Users },
-      { title: 'Ekip & Yetkiler', href: '/admin/team', icon: ShieldCheck },
-      { title: 'Cafe Maili', href: '/admin/email', icon: Mail },
+      { title: 'Personel', href: '/admin/staff', icon: Users, feature: 'staff' },
+      { title: 'Ekip & Yetkiler', href: '/admin/team', icon: ShieldCheck, feature: 'team' },
+      { title: 'Cafe Maili', href: '/admin/email', icon: Mail, feature: 'email' },
+      { title: 'API & Entegrasyon', href: '/admin/api', icon: KeyRound, feature: 'api' },
       { title: 'Ayarlar', href: '/admin/settings', icon: Settings },
     ],
   },
@@ -89,6 +96,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }) {
 
   const [mounted, setMounted] = useState(false);
   const [query, setQuery] = useState('');
+  const { hasFeature, loading: planLoading } = usePlan();
 
   useEffect(() => {
     // eslint-disable-next-line
@@ -170,7 +178,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }) {
                "text-xs font-semibold",
                isCancelled ? "text-slate-700 dark:text-slate-400" : "text-green-700 dark:text-green-400"
              )}>
-               {isCancelled ? 'Abonelik İptal' : 'Pro Paket Aktif'}
+               {isCancelled ? 'Abonelik İptal' : `${planName((cafeData.plan ?? 'pro') as EffectivePlan)} Paket Aktif`}
              </span>
            </div>
            {subscriptionEnd && (
@@ -305,6 +313,31 @@ export function Sidebar({ compact = false }: { compact?: boolean }) {
               {items.map((item) => {
                 const Icon = item.icon;
                 const isActive = pathname === item.href;
+                // Katalog yüklenene kadar kilit göstermiyoruz (yanlış kilit titremesin).
+                const locked = !planLoading && item.feature ? !hasFeature(item.feature) : false;
+
+                if (locked && item.feature) {
+                  return (
+                    <Link
+                      key={item.href}
+                      href={{ pathname: '/admin/subscription', query: { feature: item.feature } }}
+                      className="block"
+                      title="Bu özellik paketinize dahil değil"
+                    >
+                      <span
+                        className={cn(
+                          'group relative flex w-full items-center rounded-lg font-medium transition-colors',
+                          compact ? 'h-[34px] px-3 text-[13px]' : 'h-[34px] px-3 text-[13px]',
+                          'text-muted-foreground/60 hover:bg-secondary/60 hover:text-muted-foreground'
+                        )}
+                      >
+                        <Icon className={cn('shrink-0 opacity-60', compact ? 'mr-2.5 h-4 w-4' : 'mr-2.5 h-[17px] w-[17px]')} />
+                        <span className="truncate">{item.title}</span>
+                        <Lock className="ml-auto h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />
+                      </span>
+                    </Link>
+                  );
+                }
 
                 return (
                   <Link key={item.href} href={item.href} className="block">

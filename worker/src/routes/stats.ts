@@ -2,11 +2,12 @@ import { Hono } from 'hono';
 import { getSql } from '../db';
 import { requireAuth, requireCafeAdmin } from '../auth';
 import { HttpError, type AppEnv } from '../env';
+import { featureRequired } from '../entitlements';
 
 const stats = new Hono<AppEnv>();
 
 /** Yönetim paneli özet istatistikleri. */
-stats.get('/cafes/:id/dashboard-stats', requireAuth, requireCafeAdmin, async (c) => {
+stats.get('/cafes/:id/dashboard-stats', requireAuth, requireCafeAdmin, featureRequired('statistics'), async (c) => {
   const auth = c.get('auth')!;
   const cafeId = c.req.param('id');
 

@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { getSql } from '../db';
+import { featureRequired } from '../entitlements';
 import { requireAuth, requireCafeAdmin } from '../auth';
 import { HttpError, type AppEnv } from '../env';
 import { sendEmail, emailConfigured, welcomeEmailHtml } from '../email';
@@ -259,7 +260,7 @@ function requireAdmin(c: any) {
 }
 
 /** GET /email — kullanıcının adresleri ve servis durumu. */
-email.get('/email', requireAuth, requireCafeAdmin, async (c) => {
+email.get('/email', requireAuth, requireCafeAdmin, featureRequired('email'), async (c) => {
   const auth = requireAdmin(c);
   const sql = getSql(c.env);
   await ensureEmailSchema(sql);
@@ -286,7 +287,7 @@ email.get('/email', requireAuth, requireCafeAdmin, async (c) => {
 });
 
 /** GET /email/availability — kullanıcı adı uygun mu? */
-email.get('/email/availability', requireAuth, requireCafeAdmin, async (c) => {
+email.get('/email/availability', requireAuth, requireCafeAdmin, featureRequired('email'), async (c) => {
   requireAdmin(c);
   const check = validateUsername(c.req.query('username'));
   const domain = emailDomain(c.env);
@@ -309,7 +310,7 @@ email.get('/email/availability', requireAuth, requireCafeAdmin, async (c) => {
 });
 
 /** POST /email — yeni adres oluşturur (yönlendirme sonradan eklenir). */
-email.post('/email', requireAuth, requireCafeAdmin, async (c) => {
+email.post('/email', requireAuth, requireCafeAdmin, featureRequired('email'), async (c) => {
   const auth = requireAdmin(c);
   const body = await c.req.json().catch(() => null);
   const check = validateUsername(body?.username);
@@ -347,7 +348,7 @@ email.post('/email', requireAuth, requireCafeAdmin, async (c) => {
 });
 
 /** POST /email/forwarding — hedef adresi tanımlar ve doğrulamayı başlatır. */
-email.post('/email/forwarding', requireAuth, requireCafeAdmin, async (c) => {
+email.post('/email/forwarding', requireAuth, requireCafeAdmin, featureRequired('email'), async (c) => {
   const auth = requireAdmin(c);
   const body = await c.req.json().catch(() => null);
   const sql = getSql(c.env);
@@ -405,7 +406,7 @@ email.post('/email/forwarding', requireAuth, requireCafeAdmin, async (c) => {
 });
 
 /** PATCH /email/forwarding — durumu yenile, aç/kapat veya hedefi değiştir. */
-email.patch('/email/forwarding', requireAuth, requireCafeAdmin, async (c) => {
+email.patch('/email/forwarding', requireAuth, requireCafeAdmin, featureRequired('email'), async (c) => {
   const auth = requireAdmin(c);
   const body = await c.req.json().catch(() => null);
   const action = String(body?.action ?? 'refresh');
@@ -515,7 +516,7 @@ email.patch('/email/forwarding', requireAuth, requireCafeAdmin, async (c) => {
 });
 
 /** DELETE /email/forwarding — yönlendirmeyi kaldırır, adres kalır. */
-email.delete('/email/forwarding', requireAuth, requireCafeAdmin, async (c) => {
+email.delete('/email/forwarding', requireAuth, requireCafeAdmin, featureRequired('email'), async (c) => {
   const auth = requireAdmin(c);
   const sql = getSql(c.env);
   await ensureEmailSchema(sql);
@@ -548,7 +549,7 @@ email.delete('/email/forwarding', requireAuth, requireCafeAdmin, async (c) => {
 });
 
 /** DELETE /email — adresi ve varsa yönlendirmesini tamamen siler. */
-email.delete('/email', requireAuth, requireCafeAdmin, async (c) => {
+email.delete('/email', requireAuth, requireCafeAdmin, featureRequired('email'), async (c) => {
   const auth = requireAdmin(c);
   const sql = getSql(c.env);
   await ensureEmailSchema(sql);

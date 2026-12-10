@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { getSql } from '../db';
+import { featureRequired } from '../entitlements';
 import { optionalAuth, requireAuth, requireCafeAdmin } from '../auth';
 import { HttpError, type AppEnv } from '../env';
 import { cachedJson } from '../cache';
@@ -195,7 +196,7 @@ const loadOwned = async (sql: any, id: string | undefined, auth: any) => {
 };
 
 /** İşletmenin kendi verdiği puan. */
-reviews.patch('/reviews/:id/score', requireAuth, requireCafeAdmin, async (c) => {
+reviews.patch('/reviews/:id/score', requireAuth, requireCafeAdmin, featureRequired('reviews'), async (c) => {
   const auth = c.get('auth')!;
   const body = (await c.req.json().catch(() => null)) as Row | null;
   const score = Number(body?.score);
@@ -214,7 +215,7 @@ reviews.patch('/reviews/:id/score', requireAuth, requireCafeAdmin, async (c) => 
 });
 
 /** İşletme yanıtı. */
-reviews.patch('/reviews/:id/reply', requireAuth, requireCafeAdmin, async (c) => {
+reviews.patch('/reviews/:id/reply', requireAuth, requireCafeAdmin, featureRequired('reviews'), async (c) => {
   const auth = c.get('auth')!;
   const body = (await c.req.json().catch(() => null)) as Row | null;
   const reply = String(body?.reply ?? '').trim();
@@ -230,7 +231,7 @@ reviews.patch('/reviews/:id/reply', requireAuth, requireCafeAdmin, async (c) => 
 });
 
 /** Yorum görünürlüğü. */
-reviews.patch('/reviews/:id/visibility', requireAuth, requireCafeAdmin, async (c) => {
+reviews.patch('/reviews/:id/visibility', requireAuth, requireCafeAdmin, featureRequired('reviews'), async (c) => {
   const auth = c.get('auth')!;
   const body = (await c.req.json().catch(() => null)) as Row | null;
   const isVisible = Boolean(body?.isVisible);

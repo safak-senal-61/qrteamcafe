@@ -439,6 +439,9 @@ superAdmin.post('/super-admin/cafes/:id/subscription', requireAuth, requireSuper
   if (!Number.isInteger(months) || months < 1 || months > 60) {
     throw new HttpError(400, 'Ay sayısı 1 ile 60 arasında olmalıdır.');
   }
+  // Paket seçilebilir: pro (varsayılan) veya enterprise.
+  const requestedPlan = String(body?.plan ?? 'pro').toLowerCase();
+  const plan = requestedPlan === 'enterprise' ? 'enterprise' : requestedPlan === 'starter' ? 'starter' : 'pro';
   const sql = getSql(c.env);
   const rows = (await sql`
     update cafes set
@@ -447,7 +450,7 @@ superAdmin.post('/super-admin/cafes/:id/subscription', requireAuth, requireSuper
           then subscription_ends_at else now() end
       ) + make_interval(months => ${months}::int),
       is_subscription_active = true,
-      plan = 'pro',
+      plan = ${plan},
       updated_at = now()
     where id = ${id}
     returning *

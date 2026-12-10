@@ -4,6 +4,7 @@ import { getSql, camelize } from '../db';
 import { signToken, requireAuth } from '../auth';
 import { HttpError, type AppEnv } from '../env';
 import { sendEmail, escapeHtml, mailFrom } from '../email';
+import { assertUnderLimit, featureRequired, withEntitlement } from '../entitlements';
 import { mailIdentityForAdmin, type MailIdentity } from '../mail-identity';
 
 /**
@@ -139,14 +140,16 @@ staff.get('/waiters/me', requireAuth, async (c) => {
   return c.json(camelize(rows[0]));
 });
 
-staff.get('/waiters', requireAuth, async (c) => {
+staff.get('/waiters', requireAuth, featureRequired('staff'), async (c) => {
   const { cafeId } = requireCafeOwner(c);
   const sql = getSql(c.env);
   const rows = (await sql`select * from waiters where cafe_id = ${cafeId} order by created_at desc`) as any[];
   return c.json(rows.map(publicWaiter));
 });
 
-staff.post('/waiters/invite', requireAuth, async (c) => {
+staff.post('/waiters/invite', requireAuth, featureRequired('staff'), withEntitlement, async (c) => {
+  const entitlement = c.get('entitlement');
+  if (entitlement) assertUnderLimit(entitlement, 'staff');
   const { cafeId, id: adminId } = requireCafeOwner(c);
   const body = await c.req.json().catch(() => null);
   const email = String(body?.email ?? '').trim().toLowerCase();
@@ -242,7 +245,7 @@ staff.post('/waiters/complete-registration', async (c) => {
   return c.json({ message: 'Hesap oluşturuldu. Giriş yapabilirsiniz.' });
 });
 
-staff.post('/waiters/:id/resend-invitation', requireAuth, async (c) => {
+staff.post('/waiters/:id/resend-invitation', requireAuth, featureRequired('staff'), async (c) => {
   const { cafeId, id: adminId } = requireCafeOwner(c);
   const id = c.req.param('id');
   const sql = getSql(c.env);
@@ -260,7 +263,7 @@ staff.post('/waiters/:id/resend-invitation', requireAuth, async (c) => {
   return c.json({ message: 'Davet tekrar gönderildi.', sender: senderSummary(identity, c.env) });
 });
 
-staff.patch('/waiters/:id/status', requireAuth, async (c) => {
+staff.patch('/waiters/:id/status', requireAuth, featureRequired('staff'), async (c) => {
   const { cafeId } = requireCafeOwner(c);
   const id = c.req.param('id');
   const body = await c.req.json().catch(() => null);
@@ -277,7 +280,7 @@ staff.patch('/waiters/:id/status', requireAuth, async (c) => {
   return c.json(publicWaiter(rows[0]));
 });
 
-staff.delete('/waiters/:id', requireAuth, async (c) => {
+staff.delete('/waiters/:id', requireAuth, featureRequired('staff'), async (c) => {
   const { cafeId } = requireCafeOwner(c);
   const id = c.req.param('id');
   const sql = getSql(c.env);

@@ -10,6 +10,8 @@ import { PendingOrdersWidget } from '@/components/admin/PendingOrdersWidget';
 import { WaiterCallWidget } from '@/components/admin/WaiterCallWidget';
 import { API_URL, api, getMediaUrl } from '@/lib/api';
 import { AdminSocketProvider } from '@/providers/AdminSocketProvider';
+import { PlanProvider } from '@/providers/PlanProvider';
+import { PlanGate } from '@/components/admin/PlanGate';
 import { devLog, devWarn } from '@/lib/log';
 
 export default function AdminLayout({
@@ -242,6 +244,7 @@ export default function AdminLayout({
   }
 
   return (
+    <PlanProvider>
     <AdminSocketProvider>
       <div className="flex h-screen bg-secondary/20">
         <PendingOrdersWidget />
@@ -313,10 +316,13 @@ export default function AdminLayout({
 
           {/* Content */}
           <div className="flex-1 overflow-y-auto px-6 py-6 md:px-10 md:py-9">
-            <div className="max-w-7xl mx-auto">{children}</div>
+            <div className="max-w-7xl mx-auto">
+              <PlanGate>{children}</PlanGate>
+            </div>
           </div>
         </main>
       </div>
     </AdminSocketProvider>
+    </PlanProvider>
   );
 }

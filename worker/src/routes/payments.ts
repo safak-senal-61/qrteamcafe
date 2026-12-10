@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { getSql } from '../db';
+import { featureRequired } from '../entitlements';
 import { requireAuth, requireCafeAdmin, signToken, verifyToken } from '../auth';
 import { HttpError, type AppEnv } from '../env';
 import { DurableAgentClient } from '../payments/agent';
@@ -172,14 +173,14 @@ payments.post('/payments/attempts/:id/refund', requireAuth, requireCafeAdmin, as
 });
 
 /** Terminal kayıt defteri (kafe bazında birden fazla cihaz). */
-payments.get('/pos/terminals', requireAuth, requireCafeAdmin, async (c) => {
+payments.get('/pos/terminals', requireAuth, requireCafeAdmin, featureRequired('pos'), async (c) => {
   const auth = c.get('auth')!;
   await ensurePaymentSchema(c.env);
   const store = new PgPaymentStore(c.env);
   return c.json({ terminals: await store.listTerminals(auth.cafeId!) });
 });
 
-payments.post('/pos/terminals', requireAuth, requireCafeAdmin, async (c) => {
+payments.post('/pos/terminals', requireAuth, requireCafeAdmin, featureRequired('pos'), async (c) => {
   const auth = c.get('auth')!;
   await ensurePaymentSchema(c.env);
   const store = new PgPaymentStore(c.env);
@@ -202,7 +203,7 @@ payments.post('/pos/terminals', requireAuth, requireCafeAdmin, async (c) => {
   return c.json({ terminal }, 201);
 });
 
-payments.delete('/pos/terminals/:id', requireAuth, requireCafeAdmin, async (c) => {
+payments.delete('/pos/terminals/:id', requireAuth, requireCafeAdmin, featureRequired('pos'), async (c) => {
   const auth = c.get('auth')!;
   await ensurePaymentSchema(c.env);
   const store = new PgPaymentStore(c.env);
@@ -214,7 +215,7 @@ payments.delete('/pos/terminals/:id', requireAuth, requireCafeAdmin, async (c) =
 const POS_ADAPTERS = ['simulator', 'manual', 'pax', 'ingenico', 'gmp3', 'cloud'] as const;
 
 /** Panelde sekmeler hâlinde gösterilen entegrasyon ayarları. */
-payments.get('/pos/configs', requireAuth, requireCafeAdmin, async (c) => {
+payments.get('/pos/configs', requireAuth, requireCafeAdmin, featureRequired('pos'), async (c) => {
   const auth = c.get('auth')!;
   const cafeId = auth.cafeId;
   if (!cafeId) throw new HttpError(400, 'cafeId gerekli');
@@ -229,7 +230,7 @@ payments.get('/pos/configs', requireAuth, requireCafeAdmin, async (c) => {
 });
 
 /** Tek adaptörün ayarını kaydeder; diğer adaptörlerin ayarlarına dokunmaz. */
-payments.put('/pos/configs/:adapter', requireAuth, requireCafeAdmin, async (c) => {
+payments.put('/pos/configs/:adapter', requireAuth, requireCafeAdmin, featureRequired('pos'), async (c) => {
   const auth = c.get('auth')!;
   const cafeId = auth.cafeId;
   if (!cafeId) throw new HttpError(400, 'cafeId gerekli');
@@ -296,7 +297,7 @@ payments.post('/payments/webhook/cloud', async (c) => {
  * Bulut API ayarlarını kaydetmeden önce dener: alanlar tam mı, sağlayıcı
  * sunucusu ayakta mı. Gerçek bir sepet oluşturmaz, para hareketi yaratmaz.
  */
-payments.post('/pos/configs/cloud/test', requireAuth, requireCafeAdmin, async (c) => {
+payments.post('/pos/configs/cloud/test', requireAuth, requireCafeAdmin, featureRequired('pos'), async (c) => {
   const auth = c.get('auth')!;
   const cafeId = auth.cafeId;
   if (!cafeId) throw new HttpError(400, 'cafeId gerekli');

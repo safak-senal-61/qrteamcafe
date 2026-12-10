@@ -20,6 +20,8 @@ import {
 import { toast } from 'sonner';
 import { API_URL, getMediaUrl } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { LimitNotice } from '@/components/admin/PlanLock';
+import { usePlan } from '@/providers/PlanProvider';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -108,6 +110,8 @@ function prettifyFileName(raw: string): string {
 }
 
 export default function MenuPage() {
+  const { atLimit } = usePlan();
+  const productLimitReached = atLimit('products');
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]); // All products
   const [viewProducts, setViewProducts] = useState<Product[]>([]); // Displayed products
@@ -830,9 +834,16 @@ export default function MenuPage() {
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
             </div>
-            <Button onClick={() => openProductDialog()} disabled={!selectedCategoryId} className="w-full sm:w-auto">
-              <Plus className="mr-2 h-4 w-4" /> Ürün Ekle
-            </Button>
+            <div className="flex flex-col gap-1.5 sm:items-end">
+              <Button
+                onClick={() => openProductDialog()}
+                disabled={!selectedCategoryId || productLimitReached}
+                className="w-full sm:w-auto"
+              >
+                <Plus className="mr-2 h-4 w-4" /> Ürün Ekle
+              </Button>
+              <LimitNotice resource="products" />
+            </div>
           </div>
 
           <ScrollArea className="flex-1 -mr-3 pr-3">

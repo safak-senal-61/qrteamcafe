@@ -10,6 +10,10 @@ import { Badge } from '@/components/ui/badge';
 import { CreditCard, ShieldCheck, Clock, Loader2, Trash2, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { useRouter } from '@/navigation';
+import { useSearchParams } from 'next/navigation';
+import { PlanFeatureMatrix } from '@/components/admin/PlanFeatureMatrix';
+import { notifyEntitlementsChanged } from '@/providers/PlanProvider';
+import { planName, type EffectivePlan, type FeatureKey } from '@/lib/plans';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -50,6 +54,8 @@ interface StoredCard {
 export default function SubscriptionPage() {
   const t = useTranslations('SubscriptionPage');
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedFeature = searchParams.get('feature') as FeatureKey | null;
   const [loading, setLoading] = useState(true);
   const [subscription, setSubscription] = useState<SubscriptionData | null>(null);
   const [cards, setCards] = useState<StoredCard[]>([]);
@@ -217,6 +223,7 @@ export default function SubscriptionPage() {
             toast.success(t('messages.subscriptionCancelled'));
             setIsCancelDialogOpen(false);
             fetchSubscriptionData();
+            notifyEntitlementsChanged();
         } else {
              toast.error(t('errors.subscriptionCancelFailed'));
         }
@@ -282,7 +289,9 @@ export default function SubscriptionPage() {
             <div className="flex flex-col md:flex-row gap-8">
               <div className="space-y-1">
                 <span className="text-sm text-muted-foreground">{t('labels.planType')}</span>
-                <p className="text-2xl font-bold">QrDers Pro</p>
+                <p className="text-2xl font-bold">
+                  QrDers {planName((subscription.plan ?? 'pro') as EffectivePlan)}
+                </p>
                 <Badge variant={isExpired ? "destructive" : (!subscription.isSubscriptionActive ? "secondary" : "default")} className="mt-1">
                   {isExpired ? t('status.expired') : (!subscription.isSubscriptionActive ? t('status.cancelled') : t('status.active'))}
                 </Badge>
@@ -385,6 +394,9 @@ export default function SubscriptionPage() {
           </CardFooter>
         </Card>
       </div>
+
+      {/* Paket içeriği ve kotalar */}
+      <PlanFeatureMatrix highlight={requestedFeature} />
 
       {/* Plan Options */}
       <div className="grid gap-6 md:grid-cols-2">

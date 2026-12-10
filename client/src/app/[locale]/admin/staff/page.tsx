@@ -11,6 +11,8 @@ import {
 } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
+import { LimitNotice } from '@/components/admin/PlanLock';
+import { usePlan } from '@/providers/PlanProvider';
 import { Badge } from '@/components/ui/badge';
 import {
   Table,
@@ -45,6 +47,8 @@ interface Waiter {
 }
 
 export default function StaffPage() {
+  const { atLimit } = usePlan();
+  const staffLimitReached = atLimit('staff');
   const [waiters, setWaiters] = useState<Waiter[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const { toast } = useToast();
@@ -182,9 +186,10 @@ export default function StaffPage() {
             Garson başvurularını yönetin ve yetkilendirin.
           </p>
         </div>
+        <div className="flex flex-col items-end gap-1.5">
         <Dialog open={isInviteOpen} onOpenChange={setIsInviteOpen}>
           <DialogTrigger asChild>
-            <Button>
+            <Button disabled={staffLimitReached}>
               <Plus className="w-4 h-4 mr-2" /> Davet Gönder
             </Button>
           </DialogTrigger>
@@ -257,6 +262,8 @@ export default function StaffPage() {
             </form>
           </DialogContent>
         </Dialog>
+        <LimitNotice resource="staff" />
+        </div>
       </div>
 
       <Tabs defaultValue="active" className="w-full">

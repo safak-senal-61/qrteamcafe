@@ -61,7 +61,16 @@ export interface AuthUser {
   staffRole?: string;
 }
 
-export type AppEnv = { Bindings: Env; Variables: { auth?: AuthUser } };
+export type AppEnv = {
+  Bindings: Env;
+  Variables: {
+    auth?: AuthUser;
+    /** Paket/kota bilgisi (featureRequired ara katmanı doldurur). */
+    entitlement?: import('./entitlements').Entitlement;
+    /** API anahtarı ile gelen isteklerde çözümlenen işletme. */
+    apiKey?: import('./routes/apiKeys').ApiKeyContext;
+  };
+};
 
 export class HttpError extends Error {
   status: number;

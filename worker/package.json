@@ -10,7 +10,7 @@
     "deploy": "npm run build && wrangler deploy",
     "email:setup": "node scripts/setup-email-routing.mjs",
     "email:setup:apply": "node scripts/setup-email-routing.mjs --apply",
-    "test": "esbuild test/email.test.ts test/access.test.ts test/payments.test.ts test/payments-routes.test.ts test/mail-sending.test.ts test/mail-identity.test.ts test/places.test.ts test/cache.test.ts --bundle --format=esm --platform=node --outdir=dist/tests --external:node:* && node --test dist/tests"
+    "test": "esbuild test/email.test.ts test/access.test.ts test/payments.test.ts test/payments-routes.test.ts test/mail-sending.test.ts test/mail-identity.test.ts test/places.test.ts test/cache.test.ts test/plans.test.ts --bundle --format=esm --platform=node --outdir=dist/tests --external:node:* && node --test dist/tests"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2",

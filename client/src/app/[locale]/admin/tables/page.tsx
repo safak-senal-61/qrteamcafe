@@ -11,6 +11,8 @@ import { CustomQRCode } from '@/components/ui/CustomQRCode';
 import { API_URL } from '@/lib/api';
 import { useAdminSocket } from '@/providers/AdminSocketProvider';
 import { cn } from '@/lib/utils';
+import { LimitNotice } from '@/components/admin/PlanLock';
+import { usePlan } from '@/providers/PlanProvider';
 
 // Helper to construct full URL
 const getFullUrl = (url: string | null | undefined) => {
@@ -88,6 +90,8 @@ interface Table {
 }
 
 export default function TablesPage() {
+  const { atLimit } = usePlan();
+  const tableLimitReached = atLimit('tables');
   const [tables, setTables] = useState<Table[]>([]);
   const [loading, setLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -372,9 +376,14 @@ export default function TablesPage() {
     <div className="space-y-6 p-4 md:p-8">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <h2 className="text-2xl md:text-3xl font-bold tracking-tight">Masalar & QR</h2>
+        <div className="flex w-full flex-col gap-1.5 sm:w-auto sm:items-end">
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button onClick={() => setTableNumber('')} className="w-full sm:w-auto">
+            <Button
+              onClick={() => setTableNumber('')}
+              disabled={tableLimitReached}
+              className="w-full sm:w-auto"
+            >
               <Plus className="mr-2 h-4 w-4" /> Yeni Masa
             </Button>
           </DialogTrigger>
@@ -400,6 +409,8 @@ export default function TablesPage() {
             </form>
           </DialogContent>
         </Dialog>
+        <LimitNotice resource="tables" />
+        </div>
       </div>
 
       <div className="space-y-4">
