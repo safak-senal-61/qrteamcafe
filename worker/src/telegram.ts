@@ -6,13 +6,38 @@ import { HttpError, type AppEnv, type Env } from './env';
 /**
  * Süper admin Telegram botu (Cloudflare Workers webhook sürümü).
  *
- * Eski NestJS `server/src/telegram` modülünün Worker karşılığıdır; böylece bot
- * 7/24 çalışan bir Node süreci gerektirmez. Yalnızca TELEGRAM_ADMIN_ID ile
- * eşleşen kullanıcı komut kullanabilir. Oturum durumu `system_settings`
- * tablosunda `tg:session:<id>` anahtarıyla saklanır.
+ * Arayüz dili: her ekran bir "kart" başlığı, ayırıcı çizgi ve inline
+ * klavye ile çizilir. Çok adımlı akışlarda (duyuru gönderimi) üstte
+ * ilerleme çubuğu bulunur; geri/iptal düğmeleri her adımda erişilebilir.
+ * Oturum durumu `system_settings` tablosunda `tg:session:<id>` anahtarıyla
+ * saklanır, böylece ek şema gerekmez.
  */
 
 const TELEGRAM_API = 'https://api.telegram.org';
+
+/* ——— Görsel sabitler ——— */
+
+const DIV = '─────────────';
+const MENU_HINT = '<i>Menüden bir başlık seçin.</i>';
+
+const MAIN_KEYBOARD = {
+  keyboard: [
+    [{ text: '📊 Genel Bakış' }, { text: '🏪 İşletmeler' }],
+    [{ text: '📥 Başvurular' }, { text: '💳 Abonelikler' }],
+    [{ text: '✉️ Duyuru Gönder' }, { text: '⚙️ Sistem' }],
+  ],
+  resize_keyboard: true,
+  is_persistent: true,
+};
+
+const REPLY_LABELS: Record<string, string> = {
+  '📊 Genel Bakış': 'stats',
+  '🏪 İşletmeler': 'cafes:0',
+  '📥 Başvurular': 'pending',
+  '💳 Abonelikler': 'subs',
+  '✉️ Duyuru Gönder': 'mail',
+  '⚙️ Sistem': 'sys',
+};
 
 type SessionState =
   | 'IDLE'
@@ -42,7 +67,7 @@ interface TgUpdate {
   message?: TgMessage;
   callback_query?: {
     id: string;
-    from: { id: number };
+    from: { id: number; first_name?: string };
     data?: string;
     message?: TgMessage;
   };
@@ -55,28 +80,63 @@ const TARGET_LABELS: Record<string, string> = {
   SINGLE_CAFE: 'Tek işletme',
 };
 
-const HELP = [
-  'QRders yönetim botu',
-  '',
-  '/sendmail - Duyuru e-postası gönder',
-  '/pending - Bekleyen işletme başvuruları',
-  '/cafes - İşletmeleri listele',
-  '/expiring - 7 gün içinde dolacak abonelikler',
-  '/financial - Finansal özet',
-  '/stats - Sistem istatistikleri',
-  '/settings - Sistem ayarları',
-  '/maintenance - Bakım modu',
-  '/diag - Bot ve webhook teşhisi',
-  '/id - Telegram ID\'nizi gösterir',
-  '/cancel - İşlemi iptal et',
-].join('\n');
+const PLAN_LABELS: Record<string, string> = {
+  trial: 'Deneme',
+  pro: 'Pro',
+  enterprise: 'Kurumsal',
+};
+
+const STATUS_META: Record<string, { dot: string; label: string }> = {
+  PENDING: { dot: '🟡', label: 'Onay bekliyor' },
+  APPROVED: { dot: '🟢', label: 'Aktif' },
+  REJECTED: { dot: '🔴', label: 'Reddedildi' },
+};
+
+/* ——— Yardımcılar ——— */
+
+const e = (value: unknown): string => escapeHtml(String(value ?? '-'));
+
+function cut(value: unknown, max = 28): string {
+  const text = String(value ?? '-');
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+function bar(value: number, max: number, size = 10): string {
+  const ratio = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
+  const filled = Math.round(ratio * size);
+  return '▰'.repeat(filled) + '▱'.repeat(size - filled);
+}
+
+function steps(current: number, total: number, label: string): string {
+  const filled = '▰'.repeat(current);
+  const empty = '▱'.repeat(Math.max(0, total - current));
+  return `<code>${filled}${empty}</code>  <b>${current}/${total}</b> · ${label}`;
+}
+
+const dateTr = (value: unknown): string => {
+  if (!value) return '-';
+  const date = new Date(String(value));
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString('tr-TR');
+};
+
+const money = (value: unknown): string =>
+  `${Number(value ?? 0).toLocaleString('tr-TR', { maximumFractionDigits: 0 })} ₺`;
+
+function remainingDays(value: unknown): number | null {
+  if (!value) return null;
+  const end = new Date(String(value)).getTime();
+  if (Number.isNaN(end)) return null;
+  return Math.ceil((end - Date.now()) / 86_400_000);
+}
+
+function planLabel(plan: unknown): string {
+  return PLAN_LABELS[String(plan ?? 'trial')] ?? String(plan ?? '-');
+}
 
 /**
  * Yetkili Telegram ID listesi. TELEGRAM_ADMIN_ID tek ID tutar; birden fazla
  * yönetici için virgül/boşlukla ayrılmış değer ya da TELEGRAM_ADMIN_IDS
- * kullanılabilir. Değerler tırnak, boşluk ve "+" karakterlerinden arındırılır;
- * böylece secret paneline yanlışlıkla yapıştırılan " 2099206119 " gibi
- * değerler de eşleşir.
+ * kullanılabilir.
  */
 function adminIds(env: Env): string[] {
   const raw = `${env.TELEGRAM_ADMIN_ID ?? ''} ${env.TELEGRAM_ADMIN_IDS ?? ''}`;
@@ -93,12 +153,31 @@ function isAdmin(env: Env, userId: number | string): boolean {
 }
 
 const SETUP_HINT = [
-  '⚠️ Bot yapılandırması eksik: <b>TELEGRAM_ADMIN_ID</b> tanımlı değil.',
+  '<b>Kurulum gerekli</b>',
+  DIV,
+  'Bot çalışıyor ancak <b>TELEGRAM_ADMIN_ID</b> tanımlı değil.',
   '',
-  'Kurulum:',
-  '1. Bu hesabın ID\'sini öğrenmek için /id yazın.',
+  '1. Kendi ID için <code>/id</code> yazın.',
   '2. Depoya TELEGRAM_ADMIN_ID sırrını ekleyin.',
-  '3. GitHub Actions → "Telegram admin sync" işini çalıştırın.',
+  '3. GitHub Actions → “Telegram admin sync” işini çalıştırın.',
+].join('\n');
+
+const HELP_TEXT = [
+  '<b>Komutlar</b>',
+  DIV,
+  '<code>/menu</code> · Ana menü',
+  '<code>/stats</code> · Genel bakış',
+  '<code>/cafes</code> · İşletmeler',
+  '<code>/pending</code> · Bekleyen başvurular',
+  '<code>/expiring</code> · Bitecek abonelikler',
+  '<code>/sendmail</code> · Duyuru e-postası',
+  '<code>/settings</code> · Sistem ayarları',
+  '<code>/maintenance</code> · Bakım modu',
+  '<code>/diag</code> · Teşhis',
+  '<code>/id</code> · Telegram ID',
+  '<code>/cancel</code> · İşlemi iptal et',
+  '',
+  '<i>Alttaki klavye düğmeleri de çalışır.</i>',
 ].join('\n');
 
 /** Telegram gizli anahtarı yalnızca A-Z a-z 0-9 _ - kabul eder. */
@@ -143,13 +222,13 @@ const edit = (env: Env, chatId: number, messageId: number, text: string, markup?
 const answerCb = (env: Env, id: string, text: string) =>
   tg(env, 'answerCallbackQuery', { callback_query_id: id, text, show_alert: false });
 
-const keyboard = (rows: Array<Array<{ text: string; data: string }>>) => ({
-  inline_keyboard: rows.map((row) =>
-    row.map((button) => ({ text: button.text, callback_data: button.data })),
-  ),
+type Btn = { text: string; data: string };
+
+const keyboard = (rows: Btn[][]) => ({
+  inline_keyboard: rows.map((row) => row.map((button) => ({ text: button.text, callback_data: button.data }))),
 });
 
-/* ——— Oturum (system_settings içinde, ek şema gerektirmez) ——— */
+/* ——— Oturum ——— */
 
 async function getSession(sql: any, userId: number): Promise<Session> {
   const rows = (await sql`
@@ -178,7 +257,7 @@ async function clearSession(sql: any, userId: number) {
 
 /* ——— Veri sorguları ——— */
 
-async function statsData(sql: any) {
+async function overviewData(sql: any) {
   const rows = (await sql`
     select
       (select count(*) from cafes)::int as total_cafes,
@@ -187,32 +266,59 @@ async function statsData(sql: any) {
       (select count(*) from cafes where status = 'REJECTED')::int as rejected_cafes,
       (select count(*) from cafe_admins)::int as total_users,
       (select count(*) from orders)::int as total_orders,
-      (select count(*) from cafes where plan = 'trial')::int as trial_cafes,
-      (select count(*) from cafes where plan <> 'trial')::int as premium_cafes
-  `) as any[];
-  return rows[0];
-}
-
-async function expiringCafes(sql: any) {
-  return (await sql`
-    select name, plan, subscription_ends_at from cafes
-    where is_subscription_active = true
-      and subscription_ends_at between now() and now() + interval '7 days'
-    order by subscription_ends_at asc
-  `) as any[];
-}
-
-async function financialData(sql: any) {
-  const rows = (await sql`
-    select
+      (select count(*) from orders where created_at >= current_date)::int as orders_today,
+      (select coalesce(sum(total_amount), 0) from orders where created_at >= current_date) as revenue_today,
+      (select count(*) from cafes where is_subscription_active = true)::int as active_subs,
+      (select count(*) from cafes where is_subscription_active = true
+        and subscription_ends_at between now() and now() + interval '7 days')::int as expiring,
       (select count(*) from cafes where plan = 'trial')::int as trial_cafes,
       (select count(*) from cafes where plan = 'pro')::int as pro_cafes,
-      (select count(*) from cafes where plan = 'enterprise')::int as enterprise_cafes,
-      (select count(*) from cafes where is_subscription_active = true)::int as active_subscriptions,
-      (select count(*) from cafes where is_subscription_active = true
-        and subscription_ends_at between now() and now() + interval '7 days')::int as expiring
+      (select count(*) from cafes where plan = 'enterprise')::int as enterprise_cafes
   `) as any[];
   return rows[0];
+}
+
+async function cafePage(sql: any, page: number, pageSize = 6) {
+  const countRows = (await sql`
+    select count(*)::int as total from cafes
+  `) as any[];
+  const total = Number(countRows?.[0]?.total ?? 0);
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.min(Math.max(0, page), pages - 1);
+  const cafes = (await sql`
+    select id, name, city, status, plan, is_subscription_active, subscription_ends_at
+    from cafes order by created_at desc
+    limit ${pageSize} offset ${safePage * pageSize}
+  `) as any[];
+  return { cafes, total, pages, page: safePage };
+}
+
+async function cafeDetail(sql: any, id: string) {
+  const rows = (await sql`
+    select c.id, c.name, c.city, c.district, c.phone, c.email, c.status, c.plan,
+           c.authorized_person, c.is_active, c.is_subscription_active,
+           c.subscription_ends_at, c.created_at,
+           (select count(*) from cafe_admins a where a.cafe_id = c.id)::int as admin_count,
+           (select count(*) from orders o where o.cafe_id = c.id)::int as order_count
+    from cafes c where c.id = ${id} limit 1
+  `) as any[];
+  return rows[0];
+}
+
+async function pendingCafes(sql: any, limit = 5) {
+  return (await sql`
+    select id, name, city, district, phone, authorized_person, created_at
+    from cafes where status = 'PENDING' order by created_at asc limit ${limit}
+  `) as any[];
+}
+
+async function expiringCafes(sql: any, limit = 6) {
+  return (await sql`
+    select id, name, plan, subscription_ends_at from cafes
+    where is_subscription_active = true
+      and subscription_ends_at between now() and now() + interval '7 days'
+    order by subscription_ends_at asc limit ${limit}
+  `) as any[];
 }
 
 async function settingsMap(sql: any) {
@@ -225,6 +331,11 @@ async function settingsMap(sql: any) {
   return out;
 }
 
+async function isMaintenance(sql: any): Promise<boolean> {
+  const settings = await settingsMap(sql);
+  return settings.maintenanceMode === 'true';
+}
+
 async function approveOrReject(sql: any, id: string, approve: boolean) {
   const [cafeRows] = (await sql.transaction([
     approve
@@ -233,6 +344,19 @@ async function approveOrReject(sql: any, id: string, approve: boolean) {
     sql`update cafe_admins set is_approved = ${approve}, is_active = ${approve}, updated_at = now() where cafe_id = ${id}`,
   ])) as any[];
   return cafeRows?.[0]?.name as string | undefined;
+}
+
+async function extendSubscription(sql: any, id: string, months: number) {
+  const rows = (await sql`
+    update cafes set
+      is_subscription_active = true,
+      subscription_ends_at = greatest(coalesce(subscription_ends_at, now()), now()) + make_interval(months => ${months}::int),
+      plan = case when plan = 'trial' then 'pro' else plan end,
+      updated_at = now()
+    where id = ${id}
+    returning name, subscription_ends_at
+  `) as any[];
+  return rows[0];
 }
 
 async function announcementRecipients(sql: any, target: string, cafeId?: string) {
@@ -251,15 +375,11 @@ async function announcementRecipients(sql: any, target: string, cafeId?: string)
     const rows = (await sql`select email from customers where email is not null`) as any[];
     emails.push(...rows.map((r) => r.email));
   }
-  const valid = emails.filter((e) => e && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+  const valid = emails.filter((mail) => mail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail));
   return [...new Set(valid)];
 }
 
-async function sendAnnouncement(
-  env: Env,
-  sql: any,
-  session: Session,
-): Promise<{ sent: number; failed: number }> {
+async function sendAnnouncement(env: Env, sql: any, session: Session) {
   const target = session.target || '';
   const recipients = await announcementRecipients(sql, target, session.cafeId);
   if (!recipients.length) throw new Error('Hedef kitlede e-posta adresi bulunamadı.');
@@ -272,234 +392,538 @@ async function sendAnnouncement(
 <p style="font-size:12px;color:#888;text-align:center;margin-top:24px">QRders · ${escapeHtml(onesignalFrom(env))}</p>
 </div>`;
 
-  const result = await sendBulkEmail(env, recipients, {
-    subject,
-    html,
-    replyTo: onesignalFrom(env),
-  });
+  const result = await sendBulkEmail(env, recipients, { subject, html, replyTo: onesignalFrom(env) });
   return { sent: result.sent, failed: result.failed };
+}
+
+/* ——— Ekranlar ——— */
+
+type View = { text: string; markup?: unknown };
+
+function hero(title: string, subtitle?: string): string[] {
+  return [`<b>${title}</b>`, subtitle ? `<i>${subtitle}</i>` : '', DIV].filter((line) => line !== '');
+}
+
+function homeButton(): Btn {
+  return { text: '🏠 Ana Menü', data: 'v:home' };
+}
+
+function mainMenu(): unknown {
+  return keyboard([
+    [{ text: '📊 Genel Bakış', data: 'v:stats' }, { text: '🏪 İşletmeler', data: 'v:cafes:0' }],
+    [{ text: '📥 Başvurular', data: 'v:pending' }, { text: '💳 Abonelikler', data: 'v:subs' }],
+    [{ text: '✉️ Duyuru Gönder', data: 'v:mail' }, { text: '⚙️ Sistem', data: 'v:sys' }],
+    [{ text: '🩺 Teşhis', data: 'v:diag' }, { text: 'ℹ️ Yardım', data: 'v:help' }],
+  ]);
+}
+
+async function homeView(env: Env, sql: any, name?: string): Promise<View> {
+  const data = await overviewData(sql).catch(() => null);
+  const maintenance = await isMaintenance(sql).catch(() => false);
+  const rows: string[] = [...hero('QRders Yönetim', 'qrders.com.tr · süper admin')];
+
+  rows.push(name ? `Merhaba <b>${e(name)}</b>.` : 'Merhaba.');
+  rows.push(MENU_HINT);
+  rows.push('');
+  rows.push(maintenance ? '🔧 <b>Bakım modu açık</b>' : '🟢 <b>Sistem normal</b>');
+
+  if (data) {
+    rows.push('');
+    rows.push(`🏪 İşletme <b>${data.total_cafes}</b> · 🟢 Aktif <b>${data.active_cafes}</b>`);
+    rows.push(`📥 Bekleyen başvuru <b>${data.pending_cafes}</b>`);
+    rows.push(`🧾 Bugün <b>${data.orders_today}</b> sipariş · <b>${money(data.revenue_today)}</b>`);
+    if (data.expiring) rows.push(`⚠️ <b>${data.expiring}</b> abonelik 7 gün içinde bitiyor`);
+  }
+
+  return { text: rows.join('\n'), markup: mainMenu() };
+}
+
+async function statsView(env: Env, sql: any): Promise<View> {
+  const data = await overviewData(sql);
+  const total = Number(data.total_cafes) || 0;
+  const approved = Number(data.active_cafes) || 0;
+  const pending = Number(data.pending_cafes) || 0;
+  const rejected = Number(data.rejected_cafes) || 0;
+  const trial = Number(data.trial_cafes) || 0;
+  const pro = Number(data.pro_cafes) || 0;
+  const ent = Number(data.enterprise_cafes) || 0;
+  const planMax = Math.max(trial, pro, ent, 1);
+  const approveRate = total ? Math.round((approved / total) * 100) : 0;
+
+  const rows = [
+    ...hero('Genel Bakış', `${dateTr(new Date())} · canlı veri`),
+    `🏪 Toplam işletme · <b>${total}</b>`,
+    `🟢 Aktif · <b>${approved}</b>`,
+    `🟡 Onay bekleyen · <b>${pending}</b>`,
+    `🔴 Reddedilen · <b>${rejected}</b>`,
+    `👤 Kafe yöneticisi · <b>${data.total_users}</b>`,
+    '',
+    '<b>Bugün</b>',
+    `🧾 Sipariş · <b>${data.orders_today}</b>`,
+    `💰 Ciro · <b>${money(data.revenue_today)}</b>`,
+    '',
+    '<b>Onay durumu</b>',
+    `<code>${bar(approved, total)}</code> %${approveRate} aktif`,
+    '',
+    '<b>Plan dağılımı</b>',
+    `Deneme    <code>${bar(trial, planMax, 8)}</code> ${trial}`,
+    `Pro       <code>${bar(pro, planMax, 8)}</code> ${pro}`,
+    `Kurumsal  <code>${bar(ent, planMax, 8)}</code> ${ent}`,
+  ];
+
+  return {
+    text: rows.join('\n'),
+    markup: keyboard([
+      [{ text: '🔄 Yenile', data: 'v:stats' }, { text: '🏪 İşletmeler', data: 'v:cafes:0' }],
+      [homeButton()],
+    ]),
+  };
+}
+
+async function cafesView(sql: any, page: number): Promise<View> {
+  const { cafes, total, pages, page: safePage } = await cafePage(sql, page);
+  const rows = [
+    ...hero('İşletmeler', `${total} kayıt · sayfa ${safePage + 1}/${pages}`),
+    '<i>Ayrıntı için bir işletmeye dokunun.</i>',
+  ];
+  if (!cafes.length) rows.push('', 'Kayıtlı işletme yok.');
+
+  const buttons: Btn[][] = cafes.map((cafe) => {
+    const meta = STATUS_META[String(cafe.status)] ?? { dot: '⚪️', label: String(cafe.status) };
+    return [{ text: `${meta.dot} ${cut(cafe.name, 26)}`, data: `v:cafe:${cafe.id}` }];
+  });
+
+  const nav: Btn[] = [];
+  if (safePage > 0) nav.push({ text: '‹ Önceki', data: `v:cafes:${safePage - 1}` });
+  nav.push({ text: `${safePage + 1}/${pages}`, data: 'v:noop' });
+  if (safePage + 1 < pages) nav.push({ text: 'Sonraki ›', data: `v:cafes:${safePage + 1}` });
+  buttons.push(nav);
+  buttons.push([{ text: '📥 Başvurular', data: 'v:pending' }, homeButton()]);
+
+  return { text: rows.join('\n'), markup: keyboard(buttons) };
+}
+
+async function cafeView(sql: any, id: string): Promise<View> {
+  const cafe = await cafeDetail(sql, id);
+  if (!cafe) return { text: '<b>İşletme bulunamadı.</b>', markup: keyboard([[{ text: '‹ Listeye dön', data: 'v:cafes:0' }]]) };
+
+  const meta = STATUS_META[String(cafe.status)] ?? { dot: '⚪️', label: String(cafe.status) };
+  const days = remainingDays(cafe.subscription_ends_at);
+  const rows = [
+    ...hero(`${meta.dot} ${e(cafe.name)}`, `${meta.label} · ${planLabel(cafe.plan)}`),
+    `📍 ${e(cafe.city || '-')}${cafe.district ? ' / ' + e(cafe.district) : ''}`,
+    `👤 ${e(cafe.authorized_person || '-')}`,
+    `📞 ${e(cafe.phone || '-')}`,
+  ];
+  if (cafe.email) rows.push(`✉️ ${e(cafe.email)}`);
+  rows.push(
+    `👥 Yönetici <b>${cafe.admin_count}</b> · 🧾 Sipariş <b>${cafe.order_count}</b>`,
+    `📅 Kayıt ${dateTr(cafe.created_at)}`,
+    '',
+    '<b>Abonelik</b>',
+    cafe.is_subscription_active
+      ? `🟢 Aktif · bitiş ${dateTr(cafe.subscription_ends_at)}${days !== null ? ` (${days} gün)` : ''}`
+      : `⚪️ Aktif değil · bitiş ${dateTr(cafe.subscription_ends_at)}`,
+  );
+
+  const buttons: Btn[][] = [];
+  if (cafe.status === 'PENDING') {
+    buttons.push([
+      { text: '✅ Onayla', data: `a:${cafe.id}` },
+      { text: '✖️ Reddet', data: `r:${cafe.id}` },
+    ]);
+  }
+  buttons.push([
+    { text: '+1 ay', data: `sub:${cafe.id}:1` },
+    { text: '+3 ay', data: `sub:${cafe.id}:3` },
+    { text: '+6 ay', data: `sub:${cafe.id}:6` },
+    { text: '+12 ay', data: `sub:${cafe.id}:12` },
+  ]);
+  buttons.push([{ text: '‹ Listeye dön', data: 'v:cafes:0' }, homeButton()]);
+
+  return { text: rows.join('\n'), markup: keyboard(buttons) };
+}
+
+async function pendingView(sql: any): Promise<View> {
+  const cafes = await pendingCafes(sql);
+  const rows = [...hero('Bekleyen Başvurular', `${cafes.length} yeni başvuru`)];
+  if (!cafes.length) {
+    rows.push('🎉 Bekleyen başvuru yok, her şey güncel.');
+  } else {
+    cafes.forEach((cafe, index) => {
+      rows.push(
+        `${index + 1}. <b>${e(cafe.name)}</b>`,
+        `    📍 ${e(cafe.city || '-')}${cafe.district ? ' / ' + e(cafe.district) : ''} · 📞 ${e(cafe.phone || '-')}`,
+      );
+    });
+  }
+  rows.push('', '<i>Onaylamak için aşağıdaki düğmeleri kullanın.</i>');
+
+  const buttons: Btn[][] = cafes.flatMap((cafe) => [
+    [
+      { text: `✅ ${cut(cafe.name, 16)}`, data: `a:${cafe.id}` },
+      { text: '✖️ Reddet', data: `r:${cafe.id}` },
+    ],
+  ]);
+  buttons.push([{ text: '🔄 Yenile', data: 'v:pending' }, { text: '🏪 Tümü', data: 'v:cafes:0' }]);
+  buttons.push([homeButton()]);
+
+  return { text: rows.join('\n'), markup: keyboard(buttons) };
+}
+
+async function subsView(sql: any): Promise<View> {
+  const cafes = await expiringCafes(sql);
+  const rows = [...hero('Abonelikler', '7 gün içinde bitecekler')];
+  if (!cafes.length) {
+    rows.push('✅ Yakın vadede biten abonelik yok.');
+  } else {
+    for (const cafe of cafes) {
+      const days = remainingDays(cafe.subscription_ends_at);
+      const flag = days !== null && days <= 3 ? '🔴' : '🟠';
+      rows.push(`${flag} <b>${e(cafe.name)}</b> · ${planLabel(cafe.plan)} · <b>${days ?? '-'} gün</b>`);
+      rows.push(`    bitiş ${dateTr(cafe.subscription_ends_at)}`);
+    }
+  }
+  rows.push('', '<i>Süre eklemek için işletmeyi seçin.</i>');
+
+  const buttons: Btn[][] = cafes.map((cafe) => [{ text: `➕ ${cut(cafe.name, 26)}`, data: `v:cafe:${cafe.id}` }]);
+  buttons.push([{ text: '🔄 Yenile', data: 'v:subs' }, homeButton()]);
+
+  return { text: rows.join('\n'), markup: keyboard(buttons) };
+}
+
+async function sysView(sql: any): Promise<View> {
+  const maintenance = await isMaintenance(sql);
+  const settings = await settingsMap(sql);
+  const keys = Object.keys(settings).slice(0, 6);
+  const rows = [
+    ...hero('Sistem', 'ayarlar ve bakım modu'),
+    `<b>Bakım modu</b> · ${maintenance ? '🔧 Açık' : '🟢 Kapalı'}`,
+    maintenance ? '<i>Ziyaretçiler bakım ekranı görüyor.</i>' : '<i>Site normal yayında.</i>',
+  ];
+  if (keys.length) {
+    rows.push('', '<b>Kayıtlı ayarlar</b>');
+    for (const key of keys) rows.push(`<code>${e(cut(key, 22))}</code> · ${e(cut(settings[key], 24))}`);
+  }
+  rows.push('', DIV, '<i>Değişiklik anında uygulanır.</i>');
+
+  return {
+    text: rows.join('\n'),
+    markup: keyboard([
+      [
+        maintenance
+          ? { text: '🟢 Bakımı kapat', data: 'mt:off' }
+          : { text: '🔧 Bakımı aç', data: 'mt:on' },
+        { text: '🔄 Yenile', data: 'v:sys' },
+      ],
+      [homeButton()],
+    ]),
+  };
+}
+
+async function diagView(env: Env, userId: number): Promise<View> {
+  const info = await tg(env, 'getWebhookInfo', {}).catch(() => null);
+  const hook = info?.result ?? {};
+  const ok = !hook.last_error_message;
+  const ids = adminIds(env);
+  const rows = [
+    ...hero('Teşhis', ok ? '🟢 webhook sağlıklı' : '🔴 webhook hatası'),
+    `👤 Sizin ID · <code>${e(userId)}</code>`,
+    `🔑 Yetkili ID sayısı · <b>${ids.length}</b>`,
+    `🔗 Webhook · ${hook.url ? `<code>${e(cut(hook.url, 60))}</code>` : '<i>tanımsız</i>'}`,
+    `📬 Bekleyen güncelleme · <b>${hook.pending_update_count ?? 0}</b>`,
+    `⚠️ Son hata · ${e(hook.last_error_message || 'yok')}`,
+    hook.last_error_date ? `🕒 Hata zamanı · ${e(new Date(hook.last_error_date * 1000).toLocaleString('tr-TR'))}` : '',
+  ].filter(Boolean);
+
+  return { text: rows.join('\n'), markup: keyboard([[{ text: '🔄 Yenile', data: 'v:diag' }, homeButton()]]) };
+}
+
+/* ——— Duyuru akışı (adım adım) ——— */
+
+const MAIL_TOTAL = 4;
+
+function mailTargetView(): View {
+  return {
+    text: [
+      steps(1, MAIL_TOTAL, 'Hedef kitle'),
+      '',
+      '<b>Kime gönderilsin?</b>',
+      DIV,
+      'Alıcılar e-posta adresine göre toplanır.',
+      '',
+      '<i>İşlemi istediğiniz an iptal edebilirsiniz.</i>',
+    ].join('\n'),
+    markup: keyboard([
+      [{ text: '☕️ Kafe sahipleri', data: 'mb:ALL_CAFE_OWNERS' }],
+      [{ text: '👥 Tüm kullanıcılar', data: 'mb:ALL_USERS' }],
+      [{ text: '🌐 Herkes', data: 'mb:EVERYONE' }],
+      [{ text: '🏪 Tek işletme', data: 'mb:SINGLE_CAFE' }],
+      [{ text: '✖️ İptal', data: 'mn' }],
+    ]),
+  };
+}
+
+async function mailCafeView(sql: any, page: number): Promise<View> {
+  const { cafes, pages, page: safePage } = await cafePage(sql, page, 6);
+  const buttons: Btn[][] = cafes.map((cafe) => [{ text: cut(cafe.name, 28), data: `mc:${cafe.id}` }]);
+  const nav: Btn[] = [];
+  if (safePage > 0) nav.push({ text: '‹', data: `mf:${safePage - 1}` });
+  nav.push({ text: `${safePage + 1}/${pages}`, data: 'v:noop' });
+  if (safePage + 1 < pages) nav.push({ text: '›', data: `mf:${safePage + 1}` });
+  buttons.push(nav);
+  buttons.push([{ text: '‹ Geri', data: 'mb:BACK' }, { text: '✖️ İptal', data: 'mn' }]);
+
+  return {
+    text: [steps(1, MAIL_TOTAL, 'Hedef işletme'), '', '<b>İşletme seçin</b>', DIV, `<i>Sayfa ${safePage + 1}/${pages}</i>`].join('\n'),
+    markup: keyboard(buttons),
+  };
+}
+
+function mailSubjectView(target?: string, cafeName?: string): View {
+  return {
+    text: [
+      steps(2, MAIL_TOTAL, 'Konu'),
+      '',
+      `<b>Konu yazın</b>`,
+      DIV,
+      `Hedef · <b>${e(TARGET_LABELS[target || ''] || '-')}</b>${cafeName ? ` (${e(cafeName)})` : ''}`,
+      '',
+      '<i>Bir sonraki mesajınız e-posta konusu olarak kullanılacak.</i>',
+    ].join('\n'),
+    markup: keyboard([[{ text: '‹ Geri', data: 'mb:BACK' }, { text: '✖️ İptal', data: 'mn' }]]),
+  };
+}
+
+function mailContentView(session: Session): View {
+  return {
+    text: [
+      steps(3, MAIL_TOTAL, 'İçerik'),
+      '',
+      '<b>E-posta metnini yazın</b>',
+      DIV,
+      `Konu · <b>${e(cut(session.subject, 40))}</b>`,
+      '',
+      '<i>Satır sonları korunur.</i>',
+    ].join('\n'),
+    markup: keyboard([[{ text: '‹ Geri', data: 'mb:BACK' }, { text: '✖️ İptal', data: 'mn' }]]),
+  };
+}
+
+function mailConfirmView(session: Session): View {
+  const preview = cut(session.content, 160);
+  return {
+    text: [
+      steps(4, MAIL_TOTAL, 'Onay'),
+      '',
+      '<b>Gönderim özeti</b>',
+      DIV,
+      `Hedef · <b>${e(TARGET_LABELS[session.target || ''] || '-')}</b>${session.cafeName ? ` (${e(session.cafeName)})` : ''}`,
+      `Konu · <b>${e(session.subject || '-')}</b>`,
+      '',
+      `<blockquote>${e(preview)}</blockquote>`,
+      '',
+      '<i>Onayladığınızda e-postalar hemen gönderilir.</i>',
+    ].join('\n'),
+    markup: keyboard([
+      [{ text: '🚀 Gönder', data: 'my' }],
+      [{ text: '‹ Geri', data: 'mb:BACK' }, { text: '✖️ Vazgeç', data: 'mn' }],
+    ]),
+  };
+}
+
+/* ——— Görünüm yönlendirici ——— */
+
+async function buildView(env: Env, sql: any, key: string, userId: number): Promise<View> {
+  const [name, ...rest] = key.split(':');
+  switch (name) {
+    case 'stats':
+      return statsView(env, sql);
+    case 'cafes':
+      return cafesView(sql, Number(rest[0] || 0));
+    case 'cafe':
+      return cafeView(sql, rest[0]);
+    case 'pending':
+      return pendingView(sql);
+    case 'subs':
+      return subsView(sql);
+    case 'sys':
+      return sysView(sql);
+    case 'diag':
+      return diagView(env, userId);
+    case 'help':
+      return { text: HELP_TEXT, markup: keyboard([[homeButton()]]) };
+    case 'mail':
+      return mailTargetView();
+    case 'home':
+    default:
+      return homeView(env, sql);
+  }
+}
+
+async function openView(env: Env, sql: any, chatId: number, key: string, userId: number, messageId?: number) {
+  const view = await buildView(env, sql, key, userId);
+  if (messageId) return edit(env, chatId, messageId, view.text, view.markup);
+  return reply(env, chatId, view.text, view.markup);
 }
 
 /* ——— Komutlar ——— */
 
-async function handleCommand(env: Env, sql: any, chatId: number, userId: number, text: string) {
+async function handleCommand(env: Env, sql: any, chatId: number, userId: number, text: string, name?: string) {
   const command = text.trim().split(/\s+/)[0].toLowerCase().replace(/@.*$/, '');
 
-  if (command === '/start' || command === '/help') {
-    await reply(env, chatId, HELP);
-    return;
-  }
-
-  if (command === '/diag') {
-    const info = await tg(env, 'getWebhookInfo', {});
-    const hook = info?.result ?? {};
-    await reply(
-      env,
-      chatId,
-      [
-        '<b>Teşhis</b>',
-        `Yetkili ID sayısı: ${adminIds(env).length}`,
-        `Sizin ID: <code>${escapeHtml(String(userId))}</code>`,
-        `Webhook: ${escapeHtml(String(hook.url || '-'))}`,
-        `Bekleyen güncelleme: ${hook.pending_update_count ?? 0}`,
-        `Son hata: ${escapeHtml(String(hook.last_error_message || '-'))}`,
-        hook.last_error_date ? `Hata zamanı: ${new Date(hook.last_error_date * 1000).toLocaleString('tr-TR')}` : '',
-      ]
-        .filter(Boolean)
-        .join('\n'),
-    );
-    return;
-  }
-
-  if (command === '/cancel') {
-    await clearSession(sql, userId);
-    await reply(env, chatId, 'İşlem iptal edildi.');
-    return;
-  }
-
-  if (command === '/sendmail') {
-    await setSession(sql, userId, { state: 'WAITING_FOR_TARGET' });
-    await reply(
-      env,
-      chatId,
-      'Hedef kitleyi seçin:',
-      keyboard([
-        [
-          { text: 'Tüm kafe sahipleri', data: 'TARGET_ALL_CAFE_OWNERS' },
-          { text: 'Tüm kullanıcılar', data: 'TARGET_ALL_USERS' },
-        ],
-        [
-          { text: 'Herkes', data: 'TARGET_EVERYONE' },
-          { text: 'Tek işletme', data: 'TARGET_SINGLE_CAFE' },
-        ],
-      ]),
-    );
-    return;
-  }
-
-  if (command === '/pending') {
-    const cafes = (await sql`
-      select id, name, city, district, phone, authorized_person, created_at
-      from cafes where status = 'PENDING' order by created_at desc limit 10
-    `) as any[];
-    if (!cafes.length) {
-      await reply(env, chatId, 'Bekleyen işletme başvurusu yok.');
+  switch (command) {
+    case '/start':
+    case '/menu':
+    case '/help':
+      await clearSession(sql, userId);
+      if (command === '/help') {
+        await reply(env, chatId, HELP_TEXT, keyboard([[homeButton()]]));
+        return;
+      }
+      await tg(env, 'sendMessage', {
+        chat_id: chatId,
+        text: '⌨️ Klavye hazır. Aşağıdaki düğmeleri de kullanabilirsiniz.',
+        reply_markup: MAIN_KEYBOARD,
+      }).catch(() => null);
+      const view = await homeView(env, sql, name);
+      await reply(env, chatId, view.text, view.markup);
       return;
-    }
-    for (const cafe of cafes) {
-      const body = [
-        `<b>${escapeHtml(cafe.name)}</b>`,
-        `${escapeHtml(cafe.city || '-')} / ${escapeHtml(cafe.district || '-')}`,
-        `Yetkili: ${escapeHtml(cafe.authorized_person || '-')}`,
-        `Telefon: ${escapeHtml(cafe.phone || '-')}`,
-        `Tarih: ${new Date(cafe.created_at).toLocaleDateString('tr-TR')}`,
-      ].join('\n');
+    case '/stats':
+      await openView(env, sql, chatId, 'stats', userId);
+      return;
+    case '/cafes':
+      await openView(env, sql, chatId, 'cafes:0', userId);
+      return;
+    case '/pending':
+      await openView(env, sql, chatId, 'pending', userId);
+      return;
+    case '/expiring':
+      await openView(env, sql, chatId, 'subs', userId);
+      return;
+    case '/settings':
+      await openView(env, sql, chatId, 'sys', userId);
+      return;
+    case '/maintenance': {
+      const on = await isMaintenance(sql);
       await reply(
         env,
         chatId,
-        body,
+        `${hero('Bakım modu', on ? 'şu an açık' : 'şu an kapalı').join('\n')}\nDurumu değiştirmek için:`,
         keyboard([
-          [
-            { text: 'Onayla', data: `APPROVE_${cafe.id}` },
-            { text: 'Reddet', data: `REJECT_${cafe.id}` },
-          ],
+          [on ? { text: '🟢 Kapat', data: 'mt:off' } : { text: '🔧 Aç', data: 'mt:on' }],
+          [homeButton()],
         ]),
       );
-    }
-    return;
-  }
-
-  if (command === '/cafes') {
-    const cafes = (await sql`select name from cafes order by name asc limit 50`) as any[];
-    if (!cafes.length) {
-      await reply(env, chatId, 'Kayıtlı işletme yok.');
       return;
     }
-    const list = cafes.map((cafe) => `- ${escapeHtml(cafe.name)}`).join('\n');
-    await reply(env, chatId, `<b>İşletmeler (${cafes.length})</b>\n${list}`);
-    return;
-  }
-
-  if (command === '/expiring') {
-    const cafes = await expiringCafes(sql);
-    if (!cafes.length) {
-      await reply(env, chatId, '7 gün içinde dolacak abonelik yok.');
+    case '/diag':
+      await openView(env, sql, chatId, 'diag', userId);
+      return;
+    case '/id':
+      await reply(
+        env,
+        chatId,
+        `<b>Telegram ID</b>\n${DIV}\n<code>${e(userId)}</code>\n\n<i>Bu değeri TELEGRAM_ADMIN_ID olarak kaydedin.</i>`,
+      );
+      return;
+    case '/sendmail':
+    case '/duyuru': {
+      await setSession(sql, userId, { state: 'WAITING_FOR_TARGET' });
+      const view = mailTargetView();
+      await reply(env, chatId, view.text, view.markup);
       return;
     }
-    const list = cafes
-      .map((cafe) => {
-        const end = cafe.subscription_ends_at
-          ? new Date(cafe.subscription_ends_at).toLocaleDateString('tr-TR')
-          : '-';
-        return `- <b>${escapeHtml(cafe.name)}</b> · ${escapeHtml(String(cafe.plan || '-'))} · ${end}`;
-      })
-      .join('\n');
-    await reply(env, chatId, `<b>Aboneliği dolmak üzere olanlar</b>\n${list}`);
-    return;
-  }
-
-  if (command === '/financial') {
-    const f = await financialData(sql);
-    await reply(
-      env,
-      chatId,
-      [
-        '<b>Finansal özet</b>',
-        `Deneme: ${f.trial_cafes}`,
-        `Pro: ${f.pro_cafes}`,
-        `Kurumsal: ${f.enterprise_cafes}`,
-        `Aktif abonelik: ${f.active_subscriptions}`,
-        `7 gün içinde bitecek: ${f.expiring}`,
-      ].join('\n'),
-    );
-    return;
-  }
-
-  if (command === '/stats') {
-    const s = await statsData(sql);
-    await reply(
-      env,
-      chatId,
-      [
-        '<b>Sistem istatistikleri</b>',
-        `Toplam işletme: ${s.total_cafes}`,
-        `Bekleyen: ${s.pending_cafes}`,
-        `Aktif: ${s.active_cafes}`,
-        `Reddedilen: ${s.rejected_cafes}`,
-        `Kullanıcı: ${s.total_users}`,
-        `Sipariş: ${s.total_orders}`,
-        `Deneme: ${s.trial_cafes} · Premium: ${s.premium_cafes}`,
-      ].join('\n'),
-    );
-    return;
-  }
-
-  if (command === '/settings') {
-    const settings = await settingsMap(sql);
-    const keys = Object.keys(settings);
-    if (!keys.length) {
-      await reply(env, chatId, 'Ayar bulunamadı.');
+    case '/cancel':
+      await clearSession(sql, userId);
+      await reply(env, chatId, '✖️ İşlem iptal edildi.', keyboard([[homeButton()]]));
       return;
-    }
-    const list = keys.map((k) => `- ${escapeHtml(k)}: ${escapeHtml(String(settings[k]))}`).join('\n');
-    await reply(env, chatId, `<b>Sistem ayarları</b>\n${list}`);
-    return;
+    default:
+      await reply(
+        env,
+        chatId,
+        `Komut anlaşılmadı: <code>${e(cut(command, 24))}</code>\n\n${HELP_TEXT}`,
+        keyboard([[homeButton()]]),
+      );
   }
-
-  if (command === '/maintenance') {
-    const settings = await settingsMap(sql);
-    const on = settings.maintenanceMode === 'true';
-    await reply(
-      env,
-      chatId,
-      `<b>Bakım modu</b>\nŞu anki durum: ${on ? 'AÇIK' : 'KAPALI'}`,
-      keyboard([[{ text: 'Aç', data: 'MAINTENANCE_ON' }, { text: 'Kapat', data: 'MAINTENANCE_OFF' }]]),
-    );
-    return;
-  }
-
-  await reply(env, chatId, 'Komut anlaşılmadı.\n\n' + HELP);
 }
 
-async function handleText(env: Env, sql: any, chatId: number, userId: number, text: string) {
-  if (text.trim().startsWith('/')) {
-    await handleCommand(env, sql, chatId, userId, text);
+async function handleText(env: Env, sql: any, chatId: number, userId: number, text: string, name?: string) {
+  const trimmed = text.trim();
+
+  if (trimmed.startsWith('/')) {
+    await handleCommand(env, sql, chatId, userId, trimmed, name);
+    return;
+  }
+
+  const labelKey = REPLY_LABELS[trimmed];
+  if (labelKey) {
+    const session = await getSession(sql, userId);
+    if (labelKey === 'mail') {
+      await setSession(sql, userId, { state: 'WAITING_FOR_TARGET' });
+      const view = mailTargetView();
+      await reply(env, chatId, view.text, view.markup);
+      return;
+    }
+    if (session.state !== 'IDLE') await clearSession(sql, userId);
+    await openView(env, sql, chatId, labelKey, userId);
     return;
   }
 
   const session = await getSession(sql, userId);
 
   if (session.state === 'WAITING_FOR_SUBJECT') {
-    await setSession(sql, userId, { ...session, state: 'WAITING_FOR_CONTENT', subject: text });
-    await reply(env, chatId, 'E-posta içeriğini yazın:');
+    if (!trimmed) {
+      await reply(env, chatId, 'Konu boş olamaz. Tekrar yazın.');
+      return;
+    }
+    const next: Session = { ...session, state: 'WAITING_FOR_CONTENT', subject: trimmed };
+    await setSession(sql, userId, next);
+    const view = mailContentView(next);
+    await reply(env, chatId, view.text, view.markup);
     return;
   }
 
   if (session.state === 'WAITING_FOR_CONTENT') {
-    const next: Session = { ...session, state: 'CONFIRMATION', content: text };
+    if (!trimmed) {
+      await reply(env, chatId, 'İçerik boş olamaz. Tekrar yazın.');
+      return;
+    }
+    const next: Session = { ...session, state: 'CONFIRMATION', content: trimmed };
     await setSession(sql, userId, next);
-    const preview = text.length > 120 ? text.slice(0, 120) + '...' : text;
+    const view = mailConfirmView(next);
+    await reply(env, chatId, view.text, view.markup);
+    return;
+  }
+
+  if (session.state === 'CONFIRMATION') {
     await reply(
       env,
       chatId,
-      [
-        '<b>Gönderim özeti</b>',
-        `Hedef: ${TARGET_LABELS[session.target || ''] || '-'}${session.cafeName ? ` (${escapeHtml(session.cafeName)})` : ''}`,
-        `Konu: ${escapeHtml(session.subject || '')}`,
-        `İçerik: ${escapeHtml(preview)}`,
-        '',
-        'Onaylıyor musunuz?',
-      ].join('\n'),
+      'Önce aşağıdaki özeti onaylayın ya da iptal edin.',
       keyboard([
-        [{ text: 'Gönder', data: 'CONFIRM_YES' }],
-        [{ text: 'Vazgeç', data: 'CONFIRM_NO' }],
+        [{ text: '🚀 Gönder', data: 'my' }],
+        [{ text: '✖️ Vazgeç', data: 'mn' }],
       ]),
     );
     return;
   }
 
-  await reply(env, chatId, 'Komut bekleniyor. /help ile komutları görebilirsiniz.');
+  if (session.state === 'WAITING_FOR_TARGET') {
+    const view = mailTargetView();
+    await reply(env, chatId, `Hedef seçilmedi.\n\n${view.text}`, view.markup);
+    return;
+  }
+
+  await reply(
+    env,
+    chatId,
+    `Merhaba${name ? ' ' + e(name) : ''}.\n\n${MENU_HINT}`,
+    mainMenu(),
+  );
 }
+
+/* ——— Callback işleyici ——— */
 
 async function handleCallback(
   env: Env,
@@ -510,80 +934,22 @@ async function handleCallback(
   userId: number,
   data: string,
 ) {
-  if (data.startsWith('TARGET_')) {
-    const target = data.replace('TARGET_', '');
-    const session = await getSession(sql, userId);
-    if (target === 'SINGLE_CAFE') {
-      const cafes = (await sql`select id, name from cafes order by name asc limit 40`) as any[];
-      if (!cafes.length) {
-        await answerCb(env, callbackId, 'İşletme yok.');
-        return;
-      }
-      await setSession(sql, userId, { ...session, state: 'WAITING_FOR_CAFE_SELECTION', target });
-      await answerCb(env, callbackId, 'İşletme seçin');
-      await edit(
-        env,
-        chatId,
-        messageId,
-        'Hedef işletmeyi seçin:',
-        keyboard(cafes.map((cafe) => [{ text: cafe.name, data: `CAFE_${cafe.id}` }])),
-      );
+  /* Görünüm geçişleri */
+  if (data.startsWith('v:')) {
+    const key = data.slice(2);
+    if (key === 'noop') {
+      await answerCb(env, callbackId, '');
       return;
     }
-    await setSession(sql, userId, { ...session, state: 'WAITING_FOR_SUBJECT', target });
-    await answerCb(env, callbackId, 'Hedef seçildi');
-    await edit(env, chatId, messageId, 'E-posta konusunu yazın:');
+    await answerCb(env, callbackId, '');
+    await openView(env, sql, chatId, key, userId, messageId);
     return;
   }
 
-  if (data.startsWith('CAFE_')) {
-    const cafeId = data.replace('CAFE_', '');
-    const session = await getSession(sql, userId);
-    const rows = (await sql`select name from cafes where id = ${cafeId} limit 1`) as any[];
-    const name = rows[0]?.name || 'İşletme';
-    await setSession(sql, userId, {
-      ...session,
-      state: 'WAITING_FOR_SUBJECT',
-      target: 'SINGLE_CAFE',
-      cafeId,
-      cafeName: name,
-    });
-    await answerCb(env, callbackId, name);
-    await edit(env, chatId, messageId, `${escapeHtml(name)} seçildi. E-posta konusunu yazın:`);
-    return;
-  }
-
-  if (data === 'CONFIRM_YES') {
-    const session = await getSession(sql, userId);
-    await answerCb(env, callbackId, 'Gönderiliyor');
-    await edit(env, chatId, messageId, 'E-postalar gönderiliyor...');
-    try {
-      const { sent, failed } = await sendAnnouncement(env, sql, session);
-      await reply(
-        env,
-        chatId,
-        failed
-          ? `${sent} kişiye gönderildi, ${failed} gönderim başarısız.`
-          : `${sent} kişiye gönderildi.`,
-      );
-    } catch (error) {
-      await reply(env, chatId, 'Gönderim başarısız: ' + (error as Error).message);
-    } finally {
-      await clearSession(sql, userId);
-    }
-    return;
-  }
-
-  if (data === 'CONFIRM_NO') {
-    await clearSession(sql, userId);
-    await answerCb(env, callbackId, 'İptal edildi');
-    await edit(env, chatId, messageId, 'İşlem iptal edildi.');
-    return;
-  }
-
-  if (data.startsWith('APPROVE_') || data.startsWith('REJECT_')) {
-    const approve = data.startsWith('APPROVE_');
-    const cafeId = data.replace(approve ? 'APPROVE_' : 'REJECT_', '');
+  /* Onay / red */
+  if (data.startsWith('a:') || data.startsWith('r:')) {
+    const approve = data.startsWith('a:');
+    const cafeId = data.slice(2);
     try {
       const name = await approveOrReject(sql, cafeId, approve);
       await answerCb(env, callbackId, approve ? 'Onaylandı' : 'Reddedildi');
@@ -591,24 +957,194 @@ async function handleCallback(
         env,
         chatId,
         messageId,
-        `${approve ? 'Onaylandı' : 'Reddedildi'}: ${escapeHtml(name || cafeId)}`,
+        [
+          approve ? '✅ <b>Başvuru onaylandı</b>' : '✖️ <b>Başvuru reddedildi</b>',
+          DIV,
+          `<b>${e(name || cafeId)}</b>`,
+          approve ? 'İşletme aktif ve panele erişebilir.' : 'İşletme pasif duruma alındı.',
+          '',
+          '<i>Listeye dönmek için aşağıdaki düğmeyi kullanın.</i>',
+        ].join('\n'),
+        keyboard([[{ text: '📥 Başvurular', data: 'v:pending' }, homeButton()]]),
       );
     } catch (error) {
-      await answerCb(env, callbackId, 'Hata');
-      await reply(env, chatId, 'İşlem başarısız: ' + (error as Error).message);
+      await answerCb(env, callbackId, 'Hata oluştu');
+      await reply(env, chatId, `İşlem başarısız: ${e((error as Error).message)}`, keyboard([[homeButton()]]));
     }
     return;
   }
 
-  if (data === 'MAINTENANCE_ON' || data === 'MAINTENANCE_OFF') {
-    const on = data === 'MAINTENANCE_ON';
+  /* Abonelik süresi */
+  if (data.startsWith('sub:')) {
+    const [, cafeId, monthsRaw] = data.split(':');
+    const months = Number(monthsRaw) || 1;
+    try {
+      const cafe = await extendSubscription(sql, cafeId, months);
+      await answerCb(env, callbackId, `+${months} ay eklendi`);
+      await edit(
+        env,
+        chatId,
+        messageId,
+        [
+          '💳 <b>Abonelik güncellendi</b>',
+          DIV,
+          `<b>${e(cafe?.name || 'İşletme')}</b>`,
+          `Eklenen süre · <b>+${months} ay</b>`,
+          `Yeni bitiş · <b>${dateTr(cafe?.subscription_ends_at)}</b>`,
+          '',
+          '<i>Plan deneme ise Pro olarak güncellendi.</i>',
+        ].join('\n'),
+        keyboard([[{ text: '💳 Abonelikler', data: 'v:subs' }, homeButton()]]),
+      );
+    } catch (error) {
+      await answerCb(env, callbackId, 'Hata oluştu');
+      await reply(env, chatId, `Süre eklenemedi: ${e((error as Error).message)}`);
+    }
+    return;
+  }
+
+  /* Bakım modu */
+  if (data === 'mt:on' || data === 'mt:off') {
+    const on = data === 'mt:on';
     await sql`
       insert into system_settings (id, key, value, created_at, updated_at)
       values (${crypto.randomUUID()}, 'maintenanceMode', ${on ? 'true' : 'false'}, now(), now())
       on conflict (key) do update set value = excluded.value, updated_at = now()
     `;
     await answerCb(env, callbackId, on ? 'Bakım modu açıldı' : 'Bakım modu kapatıldı');
-    await edit(env, chatId, messageId, `<b>Bakım modu</b>\nŞu anki durum: ${on ? 'AÇIK' : 'KAPALI'}`);
+    await openView(env, sql, chatId, 'sys', userId, messageId);
+    return;
+  }
+
+  /* Duyuru akışı */
+  if (data.startsWith('mb:')) {
+    const target = data.slice(3);
+    const session = await getSession(sql, userId);
+
+    if (target === 'BACK') {
+      // Hangi adımdan geri dönüldüğüne göre bir önceki ekran.
+      if (session.state === 'WAITING_FOR_SUBJECT') {
+        await setSession(sql, userId, { state: 'WAITING_FOR_TARGET' });
+        const view = mailTargetView();
+        await answerCb(env, callbackId, 'Hedef seçimi');
+        await edit(env, chatId, messageId, view.text, view.markup);
+        return;
+      }
+      if (session.state === 'WAITING_FOR_CONTENT') {
+        const next: Session = { ...session, state: 'WAITING_FOR_SUBJECT', subject: undefined };
+        await setSession(sql, userId, next);
+        const view = mailSubjectView(next.target, next.cafeName);
+        await answerCb(env, callbackId, 'Konu');
+        await edit(env, chatId, messageId, view.text, view.markup);
+        return;
+      }
+      if (session.state === 'CONFIRMATION') {
+        const next: Session = { ...session, state: 'WAITING_FOR_CONTENT', content: undefined };
+        await setSession(sql, userId, next);
+        const view = mailContentView(next);
+        await answerCb(env, callbackId, 'İçerik');
+        await edit(env, chatId, messageId, view.text, view.markup);
+        return;
+      }
+      await answerCb(env, callbackId, '');
+      return;
+    }
+
+    if (target === 'SINGLE_CAFE') {
+      await setSession(sql, userId, { ...session, state: 'WAITING_FOR_CAFE_SELECTION', target });
+      await answerCb(env, callbackId, 'İşletme seçin');
+      const view = await mailCafeView(sql, 0);
+      await edit(env, chatId, messageId, view.text, view.markup);
+      return;
+    }
+
+    await setSession(sql, userId, { state: 'WAITING_FOR_SUBJECT', target });
+    await answerCb(env, callbackId, TARGET_LABELS[target] || 'Hedef seçildi');
+    const view = mailSubjectView(target);
+    await edit(env, chatId, messageId, view.text, view.markup);
+    return;
+  }
+
+  if (data.startsWith('mf:')) {
+    await answerCb(env, callbackId, '');
+    const view = await mailCafeView(sql, Number(data.slice(3)) || 0);
+    await edit(env, chatId, messageId, view.text, view.markup);
+    return;
+  }
+
+  if (data.startsWith('mc:')) {
+    const cafeId = data.slice(3);
+    const session = await getSession(sql, userId);
+    const rows = (await sql`select name from cafes where id = ${cafeId} limit 1`) as any[];
+    const name = rows[0]?.name || 'İşletme';
+    const next: Session = {
+      ...session,
+      state: 'WAITING_FOR_SUBJECT',
+      target: 'SINGLE_CAFE',
+      cafeId,
+      cafeName: name,
+    };
+    await setSession(sql, userId, next);
+    await answerCb(env, callbackId, name);
+    const view = mailSubjectView('SINGLE_CAFE', name);
+    await edit(env, chatId, messageId, view.text, view.markup);
+    return;
+  }
+
+  if (data === 'my') {
+    const session = await getSession(sql, userId);
+    if (session.state !== 'CONFIRMATION') {
+      await answerCb(env, callbackId, 'Oturum süresi doldu');
+      await openView(env, sql, chatId, 'mail', userId, messageId);
+      return;
+    }
+    await answerCb(env, callbackId, 'Gönderiliyor…');
+    await edit(
+      env,
+      chatId,
+      messageId,
+      `${steps(4, MAIL_TOTAL, 'Gönderiliyor')}\n\n🚀 <b>E-postalar iletiliyor…</b>\n${DIV}\n<i>Bu işlem birkaç saniye sürebilir.</i>`,
+    );
+    try {
+      const { sent, failed } = await sendAnnouncement(env, sql, session);
+      await edit(
+        env,
+        chatId,
+        messageId,
+        [
+          failed ? '⚠️ <b>Gönderim tamamlandı</b>' : '✅ <b>Gönderim tamamlandı</b>',
+          DIV,
+          `Başarılı · <b>${sent}</b>`,
+          `Başarısız · <b>${failed}</b>`,
+          '',
+          '<i>Duyuru paneldeki kayıtlara da işlendi.</i>',
+        ].join('\n'),
+        keyboard([[homeButton()]]),
+      );
+    } catch (error) {
+      await edit(
+        env,
+        chatId,
+        messageId,
+        ['🔴 <b>Gönderim başarısız</b>', DIV, e((error as Error).message)].join('\n'),
+        keyboard([[{ text: '↩️ Yeniden dene', data: 'mb:BACK' }, homeButton()]]),
+      );
+    } finally {
+      await clearSession(sql, userId);
+    }
+    return;
+  }
+
+  if (data === 'mn') {
+    await clearSession(sql, userId);
+    await answerCb(env, callbackId, 'İptal edildi');
+    await edit(
+      env,
+      chatId,
+      messageId,
+      ['✖️ <b>İşlem iptal edildi</b>', DIV, '<i>Yeni bir işlem başlatabilirsiniz.</i>'].join('\n'),
+      keyboard([[homeButton()]]),
+    );
     return;
   }
 
@@ -646,7 +1182,7 @@ telegram.post('/telegram/webhook', async (c) => {
       await reply(
         c.env,
         earlyMessage.chat.id,
-        `<b>Telegram ID</b>\n<code>${escapeHtml(id)}</code>\n\nBu değeri TELEGRAM_ADMIN_ID olarak kaydedin.`,
+        `<b>Telegram ID</b>\n${DIV}\n<code>${escapeHtml(id)}</code>\n\n<i>Bu değeri TELEGRAM_ADMIN_ID olarak kaydedin.</i>`,
       );
       return c.json({ ok: true });
     }
@@ -689,12 +1225,29 @@ telegram.post('/telegram/webhook', async (c) => {
       }
       return c.json({ ok: true });
     }
-    await handleText(c.env, sql, message.chat.id, message.from!.id, message.text);
+    await handleText(c.env, sql, message.chat.id, message.from!.id, message.text, message.from?.first_name);
   } catch (error) {
     console.error('telegram update failed', error);
   }
   return c.json({ ok: true });
 });
+
+/** Bot komut listesini (mavi menü) günceller. */
+async function syncCommands(env: Env) {
+  return tg(env, 'setMyCommands', {
+    commands: [
+      { command: 'menu', description: 'Ana menü' },
+      { command: 'stats', description: 'Genel bakış' },
+      { command: 'cafes', description: 'İşletmeler' },
+      { command: 'pending', description: 'Bekleyen başvurular' },
+      { command: 'expiring', description: 'Bitecek abonelikler' },
+      { command: 'sendmail', description: 'Duyuru e-postası gönder' },
+      { command: 'maintenance', description: 'Bakım modu' },
+      { command: 'diag', description: 'Teşhis' },
+      { command: 'id', description: 'Telegram ID' },
+    ],
+  });
+}
 
 /** Webhook kurulumu: /telegram/setup?url=https://api.qrders.com.tr/telegram/webhook */
 telegram.get('/telegram/setup', async (c) => {
@@ -711,10 +1264,12 @@ telegram.get('/telegram/setup', async (c) => {
     allowed_updates: ['message', 'callback_query'],
   });
   const me = await tg(c.env, 'getMe', {});
+  const commands = await syncCommands(c.env).catch(() => null);
   return c.json({
     ok: Boolean(res?.ok),
     webhook: hookUrl,
     bot: me?.result?.username ?? null,
+    commands: Boolean(commands?.ok),
     description: res?.description ?? null,
   });
 });
@@ -731,7 +1286,6 @@ telegram.get('/telegram/status', async (c) => {
   return c.json({
     bot: me?.result ?? null,
     webhook: hook,
-    // Teşhis için: ID tanımlı mı, kaç yönetici var, Telegram son hatası ne?
     admin: {
       configured: ids.length > 0,
       count: ids.length,
@@ -752,3 +1306,21 @@ telegram.get('/telegram/status', async (c) => {
 });
 
 export default telegram;
+
+/** Teşhis/test amaçlı: ekranları Telegram'a göndermeden çizmek için. */
+export const telegramViews = {
+  buildView,
+  homeView,
+  statsView,
+  cafesView,
+  cafeView,
+  pendingView,
+  subsView,
+  sysView,
+  diagView,
+  mailTargetView,
+  mailCafeView,
+  mailSubjectView,
+  mailContentView,
+  mailConfirmView,
+};
