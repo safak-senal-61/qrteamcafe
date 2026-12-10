@@ -175,7 +175,7 @@ export async function runDiscovery(
         lng: candidate.lng ?? null,
         rating: candidate.rating ?? null,
         review_count: candidate.reviewCount ?? null,
-        opening_hours: candidate.openingHours ?? null,
+        opening_hours: candidate.openingHours ? JSON.stringify(candidate.openingHours) : null,
         business_status: candidate.businessStatus ?? 'OPERATIONAL',
         source_url: candidate.sourceUrl ?? null,
         data_source: candidate.dataSource ?? candidate.provider,
