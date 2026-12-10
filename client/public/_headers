@@ -1,0 +1,18 @@
+# Cloudflare Workers Static Assets başlık kuralları.
+# Next.js derleme çıktısındaki dosya adları içerik hash'i taşıdığı için
+# tarayıcıda süresiz önbelleklenebilir; her yeni sürüm yeni ad üretir.
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Görseller, ikonlar ve animasyonlar da sürümle değişmiyor.
+/images/*
+  Cache-Control: public, max-age=2592000
+
+/icons/*
+  Cache-Control: public, max-age=2592000
+
+/favicons/*
+  Cache-Control: public, max-age=2592000
+
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
