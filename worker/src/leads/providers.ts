@@ -419,4 +419,47 @@ export function resolveProvider(env: Env, requested?: string): BusinessProvider 
   return PROVIDERS.find((provider) => provider.isConfigured(env)) ?? osmProvider;
 }
 
+/** Teşhis: harita servislerinin bu ortamdan erişilebilirliğini adım adım raporlar. */
+export async function diagnoseOsm(city: string) {
+  const steps: Array<Record<string, unknown>> = [];
+  const t0 = Date.now();
+  let box: BBox | null = null;
+  try {
+    box = await geocodeArea(city);
+    steps.push({ step: 'geocode', ok: Boolean(box), box, ms: Date.now() - t0 });
+  } catch (error) {
+    steps.push({ step: 'geocode', ok: false, error: (error as Error).message, ms: Date.now() - t0 });
+    return steps;
+  }
+  if (!box) return steps;
+
+  const bbox = `${box.south},${box.west},${box.north},${box.east}`;
+  const query = `[out:json][timeout:20];\n(\nnode["amenity"="restaurant"](${bbox});\nway["amenity"="restaurant"](${bbox});\n);\nout center tags 200;`;
+  for (const endpoint of OVERPASS_ENDPOINTS) {
+    const started = Date.now();
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'User-Agent': 'QRders-LeadFinder/1.0 (support@qrders.com.tr)',
+        },
+        body: `data=${encodeURIComponent(query)}`,
+      });
+      const text = await res.text();
+      let count = -1;
+      try {
+        const payload = JSON.parse(text) as { elements?: unknown[] };
+        count = Array.isArray(payload.elements) ? payload.elements.length : -1;
+      } catch {
+        count = -1;
+      }
+      steps.push({ step: endpoint, status: res.status, count, ms: Date.now() - started, head: count === -1 ? text.slice(0, 120) : undefined });
+    } catch (error) {
+      steps.push({ step: endpoint, error: (error as Error).message, ms: Date.now() - started });
+    }
+  }
+  return steps;
+}
+
 export { digits };

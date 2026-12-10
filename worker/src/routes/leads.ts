@@ -4,7 +4,7 @@ import { getSql } from '../db';
 import { HttpError, type AppEnv } from '../env';
 import { ensureLeadSchema, DEFAULT_SCORING_RULES } from '../leads/schema';
 import { loadScoringRules } from '../leads/scoring';
-import { providerStatus } from '../leads/providers';
+import { diagnoseOsm, providerStatus } from '../leads/providers';
 import {
   addNote,
   bulkUpdate,
@@ -64,6 +64,15 @@ leads.get('/leads-admin/discover', async (c) => {
     { actor: 'automation', enrich: c.req.query('enrich') !== 'false' },
   );
   return c.json(result);
+});
+
+/** Teşhis ucu: keşif sağlayıcılarının erişilebilirlik durumunu döndürür. */
+leads.get('/leads-admin/diag', async (c) => {
+  const expected = String(c.env.SUPER_ADMIN_REGISTER_KEY || '');
+  if (!keyMatches(c.req.query('key'), expected)) return c.json({ message: 'Yetkisiz' }, 401);
+  const city = (c.req.query('city') || 'Rize').trim();
+  const steps = await diagnoseOsm(city);
+  return c.json({ city, providers: providerStatus(c.env), steps });
 });
 
 leads.use('/leads/*', requireAuth, requireSuperAdmin);
