@@ -1,0 +1,35 @@
+name: Leads Discovery
+
+on:
+  workflow_dispatch:
+    inputs:
+      city:
+        description: 'Şehir (örn. Rize)'
+        required: true
+        default: 'Rize'
+      category:
+        description: 'Kategori (restaurant, cafe, bakery, bar, hotel)'
+        required: true
+        default: 'restaurant'
+      limit:
+        description: 'Maksimum sonuç sayısı'
+        required: false
+        default: '40'
+      enrich:
+        description: 'Web sitesi zenginleştirme (true/false)'
+        required: false
+        default: 'true'
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run discovery
+        env:
+          KEY: ${{ secrets.SUPER_ADMIN_REGISTER_KEY }}
+        run: |
+          set -euo pipefail
+          URL="https://api.qrders.com.tr/leads-admin/discover?key=${KEY}&city=${{ inputs.city }}&category=${{ inputs.category }}&limit=${{ inputs.limit }}&enrich=${{ inputs.enrich }}"
+          echo "Keşif başlatıldı: ${{ inputs.city }} / ${{ inputs.category }}"
+          curl -sS --max-time 300 "$URL" -o result.json -w "HTTP %{http_code}\n"
+          cat result.json

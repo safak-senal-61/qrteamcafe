@@ -2,6 +2,9 @@ import { Hono } from 'hono';
 import { getSql } from './db';
 import { escapeHtml, sendBulkEmail, onesignalFrom } from './email';
 import { HttpError, type AppEnv, type Env } from './env';
+import { getLead, listLeads, runDiscovery, sendLeadEmail, updateLead, CONTACT } from './leads/service';
+import { buildWaLink, buildWaMessage, formatPhone } from './leads/templates';
+import { CATEGORY_LABELS, CRM_LABELS, TIER_LABELS } from './leads/types';
 
 /**
  * Süper admin Telegram botu (Cloudflare Workers webhook sürümü).
@@ -22,6 +25,7 @@ const MENU_HINT = '<i>Menüden bir başlık seçin.</i>';
 
 const MAIN_KEYBOARD = {
   keyboard: [
+    [{ text: '🎯 Fırsatlar' }, { text: '🌍 Keşif' }],
     [{ text: '📊 Genel Bakış' }, { text: '🏪 İşletmeler' }],
     [{ text: '📥 Başvurular' }, { text: '💳 Abonelikler' }],
     [{ text: '✉️ Duyuru Gönder' }, { text: '⚙️ Sistem' }],
@@ -37,6 +41,8 @@ const REPLY_LABELS: Record<string, string> = {
   '💳 Abonelikler': 'subs',
   '✉️ Duyuru Gönder': 'mail',
   '⚙️ Sistem': 'sys',
+  '🎯 Fırsatlar': 'leads:0',
+  '🌍 Keşif': 'discover',
 };
 
 type SessionState =
@@ -45,6 +51,8 @@ type SessionState =
   | 'WAITING_FOR_CAFE_SELECTION'
   | 'WAITING_FOR_SUBJECT'
   | 'WAITING_FOR_CONTENT'
+  | 'WAITING_FOR_CITY'
+  | 'WAITING_FOR_CATEGORY'
   | 'CONFIRMATION';
 
 interface Session {
@@ -54,6 +62,7 @@ interface Session {
   cafeName?: string;
   subject?: string;
   content?: string;
+  cityDraft?: string;
 }
 
 interface TgMessage {
@@ -173,6 +182,8 @@ const HELP_TEXT = [
   '<code>/sendmail</code> · Duyuru e-postası',
   '<code>/settings</code> · Sistem ayarları',
   '<code>/maintenance</code> · Bakım modu',
+  '<code>/leads</code> · Potansiyel işletmeler',
+  '<code>/discover</code> · Yeni keşif çalıştır',
   '<code>/diag</code> · Teşhis',
   '<code>/id</code> · Telegram ID',
   '<code>/cancel</code> · İşlemi iptal et',
@@ -222,10 +233,16 @@ const edit = (env: Env, chatId: number, messageId: number, text: string, markup?
 const answerCb = (env: Env, id: string, text: string) =>
   tg(env, 'answerCallbackQuery', { callback_query_id: id, text, show_alert: false });
 
-type Btn = { text: string; data: string };
+type Btn = { text: string; data?: string; url?: string };
 
 const keyboard = (rows: Btn[][]) => ({
-  inline_keyboard: rows.map((row) => row.map((button) => ({ text: button.text, callback_data: button.data }))),
+  inline_keyboard: rows.map((row) =>
+    row.map((button) =>
+      button.url
+        ? { text: button.text, url: button.url }
+        : { text: button.text, callback_data: button.data ?? 'v:noop' },
+    ),
+  ),
 });
 
 /* ——— Oturum ——— */
@@ -410,6 +427,7 @@ function homeButton(): Btn {
 
 function mainMenu(): unknown {
   return keyboard([
+    [{ text: '🎯 Fırsatlar', data: 'v:leads:0' }, { text: '🌍 Keşif', data: 'v:discover' }],
     [{ text: '📊 Genel Bakış', data: 'v:stats' }, { text: '🏪 İşletmeler', data: 'v:cafes:0' }],
     [{ text: '📥 Başvurular', data: 'v:pending' }, { text: '💳 Abonelikler', data: 'v:subs' }],
     [{ text: '✉️ Duyuru Gönder', data: 'v:mail' }, { text: '⚙️ Sistem', data: 'v:sys' }],
@@ -732,6 +750,146 @@ function mailConfirmView(session: Session): View {
   };
 }
 
+
+/* ——— Lead Generation & CRM ekranları ——— */
+
+const TIER_DOT: Record<string, string> = { HIGH: '🔥', MEDIUM: '🟡', LOW: '⚪️' };
+const LEAD_CITIES = ['Rize', 'Trabzon', 'İstanbul', 'Ankara', 'İzmir', 'Giresun'];
+const LEAD_CATEGORIES: Array<[string, string]> = [
+  ['restaurant', '🍽 Restoran'],
+  ['cafe', '☕️ Kafe'],
+  ['fast_food', '🍔 Fast food'],
+  ['kebab', '🥙 Kebap'],
+  ['pizza', '🍕 Pizza'],
+  ['bakery', '🥖 Fırın'],
+  ['dessert', '🍰 Tatlıcı'],
+];
+
+function leadScoreLine(score: number | null): string {
+  const value = Number(score ?? 0);
+  return `<code>${bar(value, 100, 10)}</code> <b>${value}</b>/100`;
+}
+
+async function leadsView(sql: any, page: number): Promise<View> {
+  const { rows, total, pages, page: safePage } = await listLeads(sql, {
+    page,
+    pageSize: 5,
+    sort: 'score_desc',
+  });
+  const rowsText = [...hero('Potansiyel İşletmeler', `${total} kayıt · puana göre sıralı`)];
+  if (!rows.length) {
+    rowsText.push('Henüz kayıt yok.', '', '<i>🌍 Keşif ile şehir seçip tarama başlatın.</i>');
+  } else {
+    for (const lead of rows) {
+      const tier = TIER_DOT[String(lead.tier)] ?? '⚪️';
+      const contact = [lead.phone ? '📞' : '', lead.email ? '✉️' : ''].filter(Boolean).join(' ');
+      rowsText.push(`${tier} <b>${e(cut(lead.name, 30))}</b> · <b>${lead.score}</b>`);
+      rowsText.push(
+        `    ${CATEGORY_LABELS[String(lead.category)] ?? 'İşletme'} · ${e(lead.city || '-')} ${contact}`,
+      );
+    }
+  }
+  rowsText.push('', '<i>Detay ve iletişim için bir işletmeye dokunun.</i>');
+
+  const buttons: Btn[][] = rows.map((lead) => [
+    { text: `${TIER_DOT[String(lead.tier)] ?? '⚪️'} ${cut(lead.name, 22)} · ${lead.score}`, data: `v:lead:${lead.id}` },
+  ]);
+  const nav: Btn[] = [];
+  if (safePage > 0) nav.push({ text: '‹', data: `v:leads:${safePage - 1}` });
+  nav.push({ text: `${safePage + 1}/${pages}`, data: 'v:noop' });
+  if (safePage + 1 < pages) nav.push({ text: '›', data: `v:leads:${safePage + 1}` });
+  buttons.push(nav);
+  buttons.push([{ text: '🌍 Keşif', data: 'v:discover' }, homeButton()]);
+
+  return { text: rowsText.join('\n'), markup: keyboard(buttons) };
+}
+
+async function leadView(env: Env, sql: any, id: string): Promise<View> {
+  let lead: any;
+  try {
+    lead = await getLead(sql, id);
+  } catch {
+    return { text: '<b>Kayıt bulunamadı.</b>', markup: keyboard([[{ text: '‹ Fırsatlar', data: 'v:leads:0' }, homeButton()]]) };
+  }
+  const waMessage = buildWaMessage(lead);
+  const waLink = buildWaLink(lead.phone, waMessage);
+  const tier = TIER_LABELS[String(lead.tier)] ?? 'Düşük potansiyel';
+
+  const rows = [
+    ...hero(`${TIER_DOT[String(lead.tier)] ?? '⚪️'} ${e(lead.name)}`, `${CATEGORY_LABELS[String(lead.category)] ?? 'İşletme'} · ${e(lead.city || '-')}${lead.district ? ' / ' + e(lead.district) : ''}`),
+    `Potansiyel · <b>${tier}</b>`,
+    leadScoreLine(lead.score),
+    '',
+    lead.rating ? `⭐ ${lead.rating} · ${lead.review_count ?? 0} yorum` : '⭐ Puan bilgisi yok',
+    `📞 ${e(formatPhone(lead.phone) || '-')}`,
+    `✉️ ${e(lead.email || '-')}`,
+    lead.website ? `🌐 ${e(cut(lead.website, 42))}` : '🌐 Web sitesi yok',
+    lead.instagram ? `📸 ${e(cut(lead.instagram, 42))}` : '',
+    '',
+    `📊 CRM · <b>${CRM_LABELS[String(lead.crm_status)] ?? lead.crm_status}</b>`,
+    lead.assigned_to ? `👤 Atanan · ${e(lead.assigned_to)}` : '',
+    `🔎 Kaynak · ${e(lead.data_source || '-')} · ${dateTr(lead.collection_date)}`,
+  ].filter((line) => line !== '');
+
+  const buttons: Btn[][] = [];
+  if (waLink) buttons.push([{ text: '💬 WhatsApp', url: waLink }]);
+  if (lead.email) buttons.push([{ text: '✉️ E-posta gönder', data: `lemail:${lead.id}` }]);
+  buttons.push([
+    { text: '📋 Metni kopyala', data: `lcopy:${lead.id}` },
+    ...(lead.maps_url ? [{ text: '📍 Harita', url: lead.maps_url }] : []),
+  ]);
+  buttons.push([
+    { text: '📞 Arandı', data: `lcrm:${lead.id}:CONTACTED` },
+    { text: '🤝 Demo', data: `lcrm:${lead.id}:DEMO_SCHEDULED` },
+  ]);
+  buttons.push([
+    { text: '💼 Teklif', data: `lcrm:${lead.id}:OFFER_SENT` },
+    { text: '✅ Müşteri', data: `lcrm:${lead.id}:CONVERTED` },
+  ]);
+  buttons.push([{ text: '‹ Fırsatlar', data: 'v:leads:0' }, homeButton()]);
+
+  return { text: rows.join('\n'), markup: keyboard(buttons) };
+}
+
+function discoverView(): View {
+  return {
+    text: [
+      steps(1, 2, 'Şehir'),
+      '',
+      '<b>Keşif sihirbazı</b>',
+      DIV,
+      'Hangi şehirdeki işletmeleri tarayalım?',
+      '',
+      '<i>Listede yoksa şehir adını yazıp gönderin.</i>',
+    ].join('\n'),
+    markup: keyboard([
+      LEAD_CITIES.slice(0, 2).map((city) => ({ text: city, data: `dcy:${city}` })),
+      LEAD_CITIES.slice(2, 4).map((city) => ({ text: city, data: `dcy:${city}` })),
+      LEAD_CITIES.slice(4, 6).map((city) => ({ text: city, data: `dcy:${city}` })),
+      [{ text: '✖️ İptal', data: 'mn' }],
+    ]),
+  };
+}
+
+function leadCategoryView(city: string): View {
+  return {
+    text: [
+      steps(2, 2, 'Kategori'),
+      '',
+      `<b>${e(city)}</b> için hangi kategori taranacak?`,
+      DIV,
+      'Tarama yaklaşık 20–40 saniye sürer; sonuçlar otomatik kaydedilir.',
+    ].join('\n'),
+    markup: keyboard([
+      LEAD_CATEGORIES.slice(0, 2).map(([code, label]) => ({ text: label, data: `dc:${code}` })),
+      LEAD_CATEGORIES.slice(2, 4).map(([code, label]) => ({ text: label, data: `dc:${code}` })),
+      LEAD_CATEGORIES.slice(4, 6).map(([code, label]) => ({ text: label, data: `dc:${code}` })),
+      [{ text: LEAD_CATEGORIES[6][1], data: `dc:${LEAD_CATEGORIES[6][0]}` }],
+      [{ text: '‹ Şehir', data: 'v:discover' }, { text: '✖️ İptal', data: 'mn' }],
+    ]),
+  };
+}
+
 /* ——— Görünüm yönlendirici ——— */
 
 async function buildView(env: Env, sql: any, key: string, userId: number): Promise<View> {
@@ -755,6 +913,12 @@ async function buildView(env: Env, sql: any, key: string, userId: number): Promi
       return { text: HELP_TEXT, markup: keyboard([[homeButton()]]) };
     case 'mail':
       return mailTargetView();
+    case 'leads':
+      return leadsView(sql, Number(rest[0] || 0));
+    case 'lead':
+      return leadView(env, sql, rest[0]);
+    case 'discover':
+      return discoverView();
     case 'home':
     default:
       return homeView(env, sql);
@@ -815,6 +979,15 @@ async function handleCommand(env: Env, sql: any, chatId: number, userId: number,
           [homeButton()],
         ]),
       );
+      return;
+    }
+    case '/leads':
+      await openView(env, sql, chatId, 'leads:0', userId);
+      return;
+    case '/discover': {
+      await setSession(sql, userId, { state: 'WAITING_FOR_CITY' });
+      const view = discoverView();
+      await reply(env, chatId, view.text, view.markup);
       return;
     }
     case '/diag':
@@ -909,6 +1082,24 @@ async function handleText(env: Env, sql: any, chatId: number, userId: number, te
     return;
   }
 
+  if (session.state === 'WAITING_FOR_CITY') {
+    const city = trimmed.replace(/[<>]/g, '').slice(0, 40);
+    if (!city) {
+      await reply(env, chatId, 'Şehir adı boş olamaz.');
+      return;
+    }
+    await setSession(sql, userId, { ...session, state: 'WAITING_FOR_CATEGORY', cityDraft: city });
+    const view = leadCategoryView(city);
+    await reply(env, chatId, view.text, view.markup);
+    return;
+  }
+
+  if (session.state === 'WAITING_FOR_CATEGORY') {
+    const view = leadCategoryView(session.cityDraft || '');
+    await reply(env, chatId, `Kategori seçmek için düğmeleri kullanın.\n\n${view.text}`, view.markup);
+    return;
+  }
+
   if (session.state === 'WAITING_FOR_TARGET') {
     const view = mailTargetView();
     await reply(env, chatId, `Hedef seçilmedi.\n\n${view.text}`, view.markup);
@@ -934,6 +1125,164 @@ async function handleCallback(
   userId: number,
   data: string,
 ) {
+  /* Şehir seçimi (keşif sihirbazı) */
+  if (data.startsWith('dcy:')) {
+    const city = data.slice(4);
+    const session = await getSession(sql, userId);
+    await setSession(sql, userId, { ...session, state: 'WAITING_FOR_CATEGORY', cityDraft: city });
+    await answerCb(env, callbackId, city);
+    const view = leadCategoryView(city);
+    await edit(env, chatId, messageId, view.text, view.markup);
+    return;
+  }
+
+  /* Keşif çalıştır */
+  if (data.startsWith('dc:')) {
+    const category = data.slice(3);
+    const session = await getSession(sql, userId);
+    const city = session.cityDraft || '';
+    if (!city) {
+      await answerCb(env, callbackId, 'Şehir seçilmedi');
+      const view = discoverView();
+      await edit(env, chatId, messageId, view.text, view.markup);
+      return;
+    }
+    await clearSession(sql, userId);
+    await answerCb(env, callbackId, 'Tarama başladı');
+    await edit(
+      env,
+      chatId,
+      messageId,
+      [
+        '🛰 <b>Keşif çalışıyor</b>',
+        DIV,
+        `Şehir · <b>${e(city)}</b>`,
+        `Kategori · <b>${CATEGORY_LABELS[category] ?? 'Restoran'}</b>`,
+        '',
+        '<i>İşletmeler bulunuyor ve iletişim bilgileri zenginleştiriliyor. Bu işlem 20–60 saniye sürebilir.</i>',
+      ].join('\n'),
+    );
+    try {
+      const result = await runDiscovery(
+        env,
+        sql,
+        { city, category, limit: 40 },
+        { actor: 'telegram', enrich: true, enrichLimit: 8 },
+      );
+      await edit(
+        env,
+        chatId,
+        messageId,
+        [
+          '✅ <b>Keşif tamamlandı</b>',
+          DIV,
+          `Kaynak · ${e(result.providerLabel)}`,
+          `Bulunan · <b>${result.found}</b>`,
+          `Yeni kayıt · <b>${result.created}</b>`,
+          `Güncellenen · <b>${result.updated}</b>`,
+          `Zenginleştirilen · <b>${result.enriched}</b>`,
+          `Süre · ${(result.durationMs / 1000).toFixed(1)} sn`,
+        ].join('\n'),
+        keyboard([
+          [{ text: '🎯 Fırsatları gör', data: 'v:leads:0' }],
+          [{ text: '🌍 Yeni keşif', data: 'v:discover' }, homeButton()],
+        ]),
+      );
+    } catch (error) {
+      await edit(
+        env,
+        chatId,
+        messageId,
+        ['🔴 <b>Keşif başarısız</b>', DIV, e((error as Error).message)].join('\n'),
+        keyboard([[{ text: '🔁 Tekrar dene', data: 'v:discover' }, homeButton()]]),
+      );
+    }
+    return;
+  }
+
+  /* Şablon metnini gönder */
+  if (data.startsWith('lcopy:')) {
+    const lead = await getLead(sql, data.slice(6));
+    await answerCb(env, callbackId, 'Metin gönderildi');
+    await reply(
+      env,
+      chatId,
+      `<b>${e(lead.name)} · WhatsApp metni</b>\n${DIV}\n<pre>${e(buildWaMessage(lead))}</pre>`,
+      keyboard([[{ text: '‹ Kayda dön', data: `v:lead:${lead.id}` }, homeButton()]]),
+    );
+    return;
+  }
+
+  /* E-posta onayı */
+  if (data.startsWith('lemail:')) {
+    const lead = await getLead(sql, data.slice(7));
+    await answerCb(env, callbackId, '');
+    await edit(
+      env,
+      chatId,
+      messageId,
+      [
+        '✉️ <b>E-posta gönder</b>',
+        DIV,
+        `<b>${e(lead.name)}</b>`,
+        `Alıcı · <code>${e(lead.email || '-')}</code>`,
+        `Gönderen · <code>${CONTACT.supportEmail}</code>`,
+        '',
+        '<i>Hazır QRders tanıtım şablonu gönderilecek. Onaylıyor musunuz?</i>',
+      ].join('\n'),
+      keyboard([
+        [{ text: '🚀 Gönder', data: `lemailok:${lead.id}` }],
+        [{ text: '‹ Vazgeç', data: `v:lead:${lead.id}` }],
+      ]),
+    );
+    return;
+  }
+
+  if (data.startsWith('lemailok:')) {
+    const lead = await getLead(sql, data.slice(9));
+    await answerCb(env, callbackId, 'Gönderiliyor');
+    try {
+      const result = await sendLeadEmail(env, sql, lead, { actor: 'telegram' });
+      await edit(
+        env,
+        chatId,
+        messageId,
+        [
+          '✅ <b>E-posta gönderildi</b>',
+          DIV,
+          `Alıcı · <code>${e(result.to)}</code>`,
+          `Konu · ${e(result.subject)}`,
+          '',
+          '<i>Gönderim CRM geçmişine işlendi.</i>',
+        ].join('\n'),
+        keyboard([[{ text: '‹ Kayda dön', data: `v:lead:${lead.id}` }, homeButton()]]),
+      );
+    } catch (error) {
+      await edit(
+        env,
+        chatId,
+        messageId,
+        ['🔴 <b>E-posta gönderilemedi</b>', DIV, e((error as Error).message)].join('\n'),
+        keyboard([[{ text: '‹ Kayda dön', data: `v:lead:${lead.id}` }, homeButton()]]),
+      );
+    }
+    return;
+  }
+
+  /* CRM durum güncelle */
+  if (data.startsWith('lcrm:')) {
+    const [, leadId, status] = data.split(':');
+    try {
+      await updateLead(sql, leadId, { status }, 'telegram');
+      await answerCb(env, callbackId, CRM_LABELS[status] ?? 'Güncellendi');
+      await openView(env, sql, chatId, `lead:${leadId}`, userId, messageId);
+    } catch (error) {
+      await answerCb(env, callbackId, 'Hata');
+      await reply(env, chatId, `Durum güncellenemedi: ${e((error as Error).message)}`);
+    }
+    return;
+  }
+
   /* Görünüm geçişleri */
   if (data.startsWith('v:')) {
     const key = data.slice(2);

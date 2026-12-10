@@ -26,6 +26,10 @@ export interface Env {
   /** Yetkisiz kullanıcılara yanıt yazılsın mı? Varsayılan: hayır (sessiz). */
   TELEGRAM_DENY_REPLY?: string;
   TELEGRAM_WEBHOOK_SECRET?: string;
+  /** Lead Generation: sağlayıcı anahtarları ve varsayılan sağlayıcı. */
+  OUTSCRAPER_API_KEY?: string;
+  GOOGLE_PLACES_API_KEY?: string;
+  LEADS_PROVIDER?: string;
   CORS_ORIGINS?: string;
   /** Cloudflare Email Routing (Cafe Maili) */
   CLOUDFLARE_API_TOKEN?: string;

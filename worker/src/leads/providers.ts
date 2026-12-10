@@ -1,0 +1,367 @@
+import type { Env } from '../env';
+import type { BusinessCandidate, DiscoveryParams } from './types';
+import { HttpError } from '../env';
+
+/**
+ * Sağlayıcı soyutlaması: yeni bir veri kaynağı eklemek için yalnızca
+ * `BusinessProvider` arayüzünü uygulayan bir dosya yazmak yeterli.
+ *
+ * - `osm`       : OpenStreetMap (Overpass + Nominatim), anahtar gerektirmez.
+ * - `outscraper`: Outscraper Maps Search API (OUTSCRAPER_API_KEY).
+ * - `places`    : Google Places API (New) Text Search (GOOGLE_PLACES_API_KEY).
+ */
+
+export interface BusinessProvider {
+  id: string;
+  label: string;
+  requiresKey: boolean;
+  isConfigured(env: Env): boolean;
+  search(env: Env, params: DiscoveryParams): Promise<BusinessCandidate[]>;
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Basit yeniden deneme: 429/5xx ve ağ hatalarında 2 kez tekrar dener. */
+async function fetchWithRetry(url: string, init: RequestInit, attempts = 3): Promise<Response> {
+  let lastError: unknown = null;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const res = await fetch(url, init);
+      if (res.ok) return res;
+      if (res.status === 429 || res.status >= 500) {
+        lastError = new HttpError(502, `Sağlayıcı yanıtı ${res.status}`);
+        await sleep(400 * attempt * attempt);
+        continue;
+      }
+      const body = await res.text().catch(() => '');
+      throw new HttpError(502, `Sağlayıcı hatası (${res.status}): ${body.slice(0, 180)}`);
+    } catch (error) {
+      lastError = error;
+      if (attempt < attempts) await sleep(300 * attempt);
+    }
+  }
+  throw lastError instanceof Error ? lastError : new HttpError(502, 'Sağlayıcıya ulaşılamadı');
+}
+
+const digits = (value: unknown) => String(value ?? '').replace(/[^0-9]/g, '');
+
+function firstString(...values: unknown[]): string | null {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return null;
+}
+
+function instagramFrom(value: unknown): string | null {
+  const text = String(value ?? '');
+  const match = text.match(/instagram\.com\/([A-Za-z0-9_.]+)/i);
+  if (!match) return null;
+  const handle = match[1];
+  if (!handle || ['p', 'reel', 'explore'].includes(handle)) return null;
+  return `https://instagram.com/${handle}`;
+}
+
+/* ——— OpenStreetMap ——— */
+
+type BBox = { south: number; west: number; north: number; east: number };
+
+async function geocodeArea(city: string, district?: string): Promise<BBox | null> {
+  const query = [district, city, 'Türkiye'].filter(Boolean).join(', ');
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=tr&q=${encodeURIComponent(query)}`;
+  const res = await fetchWithRetry(url, {
+    headers: {
+      'User-Agent': 'QRders-LeadFinder/1.0 (support@qrders.com.tr)',
+      'Accept-Language': 'tr',
+    },
+  });
+  const rows = (await res.json().catch(() => [])) as any[];
+  const bbox = rows[0]?.boundingbox as string[] | undefined;
+  if (!bbox || bbox.length !== 4) return null;
+  const [south, north, west, east] = bbox.map(Number);
+  if ([south, north, west, east].some((value) => !Number.isFinite(value))) return null;
+  return { south, west, north, east };
+}
+
+const OSM_FILTERS: Record<string, string[]> = {
+  restaurant: ['["amenity"="restaurant"]'],
+  cafe: ['["amenity"="cafe"]'],
+  coffee: ['["amenity"="cafe"]["cuisine"~"coffee",i]', '["shop"="coffee"]'],
+  fast_food: ['["amenity"="fast_food"]'],
+  kebab: ['["amenity"~"restaurant|fast_food"]["cuisine"~"kebab|döner|doner",i]'],
+  pizza: ['["amenity"~"restaurant|fast_food"]["cuisine"~"pizza",i]'],
+  bakery: ['["shop"="bakery"]'],
+  dessert: ['["shop"~"pastry|confectionery|ice_cream"]', '["amenity"="ice_cream"]'],
+  hotel_restaurant: ['["tourism"="hotel"]["amenity"]', '["tourism"="hotel"]'],
+  local_food: ['["amenity"="restaurant"]["cuisine"]'],
+};
+
+function classify(tags: Record<string, string>): string {
+  const amenity = tags.amenity || '';
+  const shop = tags.shop || '';
+  const tourism = tags.tourism || '';
+  const cuisine = (tags.cuisine || '').toLowerCase();
+  if (tourism === 'hotel') return 'hotel_restaurant';
+  if (cuisine.includes('kebab') || cuisine.includes('döner') || cuisine.includes('doner')) return 'kebab';
+  if (cuisine.includes('pizza')) return 'pizza';
+  if (amenity === 'cafe') return 'cafe';
+  if (amenity === 'fast_food') return 'fast_food';
+  if (amenity === 'restaurant') return 'restaurant';
+  if (shop === 'bakery') return 'bakery';
+  if (shop === 'pastry' || shop === 'confectionery' || shop === 'ice_cream') return 'dessert';
+  return 'restaurant';
+}
+
+const osmProvider: BusinessProvider = {
+  id: 'osm',
+  label: 'OpenStreetMap (ücretsiz)',
+  requiresKey: false,
+  isConfigured: () => true,
+  async search(_env, params) {
+    const box = await geocodeArea(params.city, params.district);
+    if (!box) throw new HttpError(400, `${params.city} için harita sınırları bulunamadı.`);
+
+    const filters = OSM_FILTERS[params.category || 'restaurant'] || [
+      '["amenity"~"restaurant|cafe|fast_food"]',
+      '["shop"~"bakery|pastry"]',
+    ];
+    const bbox = `${box.south},${box.west},${box.north},${box.east}`;
+    const keyword = params.keyword ? `["name"~"${params.keyword.replace(/["\\]/g, '')}",i]` : '';
+    const parts: string[] = [];
+    for (const filter of filters) {
+      parts.push(`node${filter}${keyword}(${bbox});`);
+      parts.push(`way${filter}${keyword}(${bbox});`);
+    }
+    const query = `[out:json][timeout:30];\n(\n${parts.join('\n')}\n);\nout center tags 200;`;
+
+    const res = await fetchWithRetry('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'User-Agent': 'QRders-LeadFinder/1.0 (support@qrders.com.tr)',
+      },
+      body: `data=${encodeURIComponent(query)}`,
+    });
+    const payload = (await res.json().catch(() => null)) as any;
+    const elements = (payload?.elements ?? []) as any[];
+    const limit = Math.min(Math.max(params.limit ?? 60, 1), 120);
+
+    const results: BusinessCandidate[] = [];
+    for (const element of elements) {
+      const tags: Record<string, string> = element.tags || {};
+      const name = firstString(tags.name, tags['name:tr'], tags.brand);
+      if (!name) continue;
+      const street = [tags['addr:street'], tags['addr:housenumber']].filter(Boolean).join(' ');
+      const lat = Number(element.lat ?? element.center?.lat);
+      const lng = Number(element.lon ?? element.center?.lon);
+      results.push({
+        provider: 'osm',
+        providerId: `${element.type}/${element.id}`,
+        placeId: tags['ref:google'] || null,
+        name,
+        category: params.category || classify(tags),
+        phone: firstString(tags.phone, tags['contact:phone'], tags['contact:mobile']),
+        email: firstString(tags.email, tags['contact:email']),
+        website: firstString(tags.website, tags['contact:website'], tags.url),
+        instagram: firstString(tags['contact:instagram'], instagramFrom(tags.website)),
+        facebook: firstString(tags['contact:facebook'], tags.facebook),
+        mapsUrl: Number.isFinite(lat)
+          ? `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`
+          : null,
+        address: firstString([street, tags['addr:district'], tags['addr:city']].filter(Boolean).join(', ')),
+        city: params.city,
+        district: firstString(tags['addr:district'], tags['addr:suburb'], params.district),
+        lat: Number.isFinite(lat) ? lat : null,
+        lng: Number.isFinite(lng) ? lng : null,
+        rating: null,
+        reviewCount: null,
+        openingHours: firstString(tags.opening_hours),
+        businessStatus: 'OPERATIONAL',
+        sourceUrl: `https://www.openstreetmap.org/${element.type}/${element.id}`,
+        dataSource: 'OpenStreetMap',
+      });
+      if (results.length >= limit) break;
+    }
+    return results;
+  },
+};
+
+/* ——— Outscraper ——— */
+
+const outscraperProvider: BusinessProvider = {
+  id: 'outscraper',
+  label: 'Outscraper Maps',
+  requiresKey: true,
+  isConfigured: (env) => Boolean(env.OUTSCRAPER_API_KEY),
+  async search(env, params) {
+    const query = [
+      params.keyword || params.category || 'restaurant',
+      params.district,
+      params.city,
+      'Türkiye',
+    ]
+      .filter(Boolean)
+      .join(', ');
+    const limit = Math.min(Math.max(params.limit ?? 60, 1), 120);
+    const url = `https://api.app.outscraper.com/maps/search-v3?query=${encodeURIComponent(query)}&limit=${limit}&language=tr&region=tr&async=false`;
+    const res = await fetchWithRetry(url, {
+      headers: { 'X-API-KEY': String(env.OUTSCRAPER_API_KEY), Accept: 'application/json' },
+    });
+    const payload = (await res.json().catch(() => null)) as any;
+    const rows = (payload?.data ?? []).flat() as any[];
+    return rows
+      .map((row) => ({
+        provider: 'outscraper',
+        providerId: row.place_id ? String(row.place_id) : null,
+        placeId: row.place_id ? String(row.place_id) : null,
+        name: String(row.name || '').trim(),
+        category: params.category || String(row.type || 'restaurant'),
+        phone: firstString(row.phone, row.phone_1),
+        email: firstString(row.email_1, row.email_2, row.email),
+        website: firstString(row.site, row.website),
+        instagram: firstString(row.instagram, instagramFrom(row.site)),
+        facebook: firstString(row.facebook),
+        mapsUrl: firstString(row.location_link, row.google_maps_url),
+        address: firstString(row.full_address, row.address),
+        city: firstString(row.city, params.city),
+        district: firstString(row.borough, row.district, params.district),
+        lat: Number(row.latitude) || null,
+        lng: Number(row.longitude) || null,
+        rating: row.rating ? Number(row.rating) : null,
+        reviewCount: row.reviews ? Number(row.reviews) : null,
+        openingHours: row.working_hours ? JSON.stringify(row.working_hours) : null,
+        businessStatus: firstString(row.business_status, 'OPERATIONAL'),
+        sourceUrl: 'https://outscraper.com',
+        dataSource: 'Outscraper',
+      }))
+      .filter((row) => row.name)
+      .filter((row) => (params.minRating ? Number(row.rating || 0) >= params.minRating : true))
+      .filter((row) => (params.minReviews ? Number(row.reviewCount || 0) >= params.minReviews : true));
+  },
+};
+
+/* ——— Google Places API (New) ——— */
+
+const PLACES_FIELD_MASK = [
+  'places.id',
+  'places.displayName',
+  'places.formattedAddress',
+  'places.nationalPhoneNumber',
+  'places.internationalPhoneNumber',
+  'places.websiteUri',
+  'places.rating',
+  'places.userRatingCount',
+  'places.primaryTypeDisplayName',
+  'places.googleMapsUri',
+  'places.regularOpeningHours',
+  'places.businessStatus',
+  'places.location',
+  'places.addressComponents',
+  'nextPageToken',
+].join(',');
+
+const placesProvider: BusinessProvider = {
+  id: 'places',
+  label: 'Google Places API',
+  requiresKey: true,
+  isConfigured: (env) => Boolean(env.GOOGLE_PLACES_API_KEY),
+  async search(env, params) {
+    const textQuery = [
+      params.keyword || params.category || 'restaurant',
+      params.district,
+      params.city,
+      'Türkiye',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const limit = Math.min(Math.max(params.limit ?? 60, 1), 120);
+    const results: BusinessCandidate[] = [];
+    let pageToken: string | undefined;
+
+    while (results.length < limit) {
+      const body: Record<string, unknown> = {
+        textQuery,
+        languageCode: 'tr',
+        regionCode: 'TR',
+        maxResultCount: 20,
+      };
+      if (pageToken) body.pageToken = pageToken;
+      const res = await fetchWithRetry('https://places.googleapis.com/v1/places:searchText', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': String(env.GOOGLE_PLACES_API_KEY),
+          'X-Goog-FieldMask': PLACES_FIELD_MASK,
+        },
+        body: JSON.stringify(body),
+      });
+      const payload = (await res.json().catch(() => null)) as any;
+      const places = (payload?.places ?? []) as any[];
+      for (const place of places) {
+        const component = (type: string) =>
+          place.addressComponents?.find((item: any) => item.types?.includes(type))?.longText ?? null;
+        results.push({
+          provider: 'places',
+          providerId: place.id ?? null,
+          placeId: place.id ?? null,
+          name: String(place.displayName?.text || '').trim(),
+          category: params.category || String(place.primaryTypeDisplayName?.text || 'restaurant'),
+          phone: firstString(place.nationalPhoneNumber, place.internationalPhoneNumber),
+          email: null,
+          website: firstString(place.websiteUri),
+          instagram: instagramFrom(place.websiteUri),
+          facebook: null,
+          mapsUrl: firstString(place.googleMapsUri),
+          address: firstString(place.formattedAddress),
+          city: firstString(component('administrative_area_level_1'), params.city),
+          district: firstString(component('administrative_area_level_2'), params.district),
+          lat: place.location?.latitude ?? null,
+          lng: place.location?.longitude ?? null,
+          rating: place.rating ?? null,
+          reviewCount: place.userRatingCount ?? null,
+          openingHours: place.regularOpeningHours?.weekdayDescriptions?.join(' | ') ?? null,
+          businessStatus: firstString(place.businessStatus, 'OPERATIONAL'),
+          sourceUrl: 'https://places.googleapis.com',
+          dataSource: 'Google Places',
+        });
+      }
+      pageToken = payload?.nextPageToken;
+      if (!pageToken || results.length >= limit) break;
+      await sleep(400);
+    }
+
+    return results
+      .filter((row) => row.name)
+      .filter((row) => (params.minRating ? Number(row.rating || 0) >= params.minRating : true))
+      .filter((row) => (params.minReviews ? Number(row.reviewCount || 0) >= params.minReviews : true))
+      .slice(0, limit);
+  },
+};
+
+export const PROVIDERS: BusinessProvider[] = [outscraperProvider, placesProvider, osmProvider];
+
+export function providerStatus(env: Env) {
+  return PROVIDERS.map((provider) => ({
+    id: provider.id,
+    label: provider.label,
+    requiresKey: provider.requiresKey,
+    configured: provider.isConfigured(env),
+  }));
+}
+
+/** İstenen sağlayıcı yoksa yapılandırılmış ilk sağlayıcıya düşer. */
+export function resolveProvider(env: Env, requested?: string): BusinessProvider {
+  if (requested) {
+    const found = PROVIDERS.find((provider) => provider.id === requested);
+    if (!found) throw new HttpError(400, `Bilinmeyen sağlayıcı: ${requested}`);
+    if (!found.isConfigured(env)) throw new HttpError(400, `${found.label} için API anahtarı tanımlı değil.`);
+    return found;
+  }
+  const preferred = String(env.LEADS_PROVIDER || '').trim();
+  if (preferred) {
+    const found = PROVIDERS.find((provider) => provider.id === preferred && provider.isConfigured(env));
+    if (found) return found;
+  }
+  return PROVIDERS.find((provider) => provider.isConfigured(env)) ?? osmProvider;
+}
+
+export { digits };
