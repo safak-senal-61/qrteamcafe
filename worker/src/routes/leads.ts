@@ -72,7 +72,21 @@ leads.get('/leads-admin/diag', async (c) => {
   if (!keyMatches(c.req.query('key'), expected)) return c.json({ message: 'Yetkisiz' }, 401);
   const city = (c.req.query('city') || 'Rize').trim();
   const steps = await diagnoseOsm(city);
-  return c.json({ city, providers: providerStatus(c.env), steps });
+  let runResult: unknown = null;
+  if (c.req.query('run') === '1') {
+    try {
+      runResult = await runDiscovery(
+        c.env,
+        getSql(c.env),
+        { city, category: c.req.query('category') || 'restaurant', limit: number(c.req.query('limit')) ?? 5 },
+        { actor: 'diag', enrich: false },
+      );
+    } catch (error) {
+      const err = error as Error;
+      runResult = { error: err.message, name: err.name, stack: String(err.stack || '').split('\n').slice(0, 6) };
+    }
+  }
+  return c.json({ city, providers: providerStatus(c.env), steps, runResult });
 });
 
 leads.use('/leads/*', requireAuth, requireSuperAdmin);
