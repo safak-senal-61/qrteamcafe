@@ -18,7 +18,7 @@ import {
   Loader2,
   Package,
   BellRing,
-  Crown,
+  CheckCircle2,
   CreditCard,
   Clock,
   Megaphone,
@@ -90,11 +90,22 @@ interface Announcement {
   createdAt: string;
 }
 
+interface WaiterPerformance {
+  id: string;
+  name: string;
+  dailySales: number;
+  servedTables: number;
+  avgServiceTime: number;
+  avgRating: string;
+  revenueContribution: string;
+}
+
 interface DashboardStats {
   totalOrders: number;
   dailyRevenue: number;
   activeTables: number;
   totalProducts: number;
+  waiterPerformance?: WaiterPerformance[];
   recentOrders: DashboardOrder[];
   popularProducts: PopularProduct[];
   isSoundEnabled: boolean;
@@ -467,8 +478,8 @@ export default function DashboardPage() {
       change: 'Tümü',
       caption: `${stats.recentOrders.length} son kayıt`,
       icon: UtensilsCrossed,
-      color: 'text-blue-600',
-      bg: 'bg-blue-100',
+      color: 'text-primary',
+      bg: 'bg-primary/10',
       href: '/admin/orders',
     },
     {
@@ -477,18 +488,18 @@ export default function DashboardPage() {
       change: 'Bugün',
       caption: 'Tahsil edilen ciro',
       icon: DollarSign,
-      color: 'text-green-600',
-      bg: 'bg-green-100',
+      color: 'text-primary',
+      bg: 'bg-primary/10',
       href: '/admin/statistics',
     },
     {
       title: 'Aktif Masa',
       value: activeTablesCount,
-      change: 'Canlı',
+      change: 'Bugün',
       caption: 'Masada açık hesap',
       icon: Users,
-      color: 'text-purple-600',
-      bg: 'bg-purple-100',
+      color: 'text-primary',
+      bg: 'bg-primary/10',
       href: '/admin/orders',
     },
     {
@@ -497,8 +508,8 @@ export default function DashboardPage() {
       change: 'Menü',
       caption: 'Satışta olan ürün',
       icon: Package,
-      color: 'text-orange-600',
-      bg: 'bg-orange-100',
+      color: 'text-primary',
+      bg: 'bg-primary/10',
       href: '/admin/products',
     },
   ];
@@ -520,8 +531,8 @@ export default function DashboardPage() {
         type: 'PRO',
         label: 'Pro Üyelik',
         daysLeft: diffDays,
-        color: 'bg-gradient-to-r from-amber-500 to-orange-500',
-        icon: Crown
+        color: 'bg-[#1c231e]',
+        icon: CreditCard
       };
     }
 
@@ -536,7 +547,7 @@ export default function DashboardPage() {
           type: 'TRIAL',
           label: 'Deneme Sürümü',
           daysLeft: diffDays,
-          color: 'bg-gradient-to-r from-blue-500 to-indigo-500',
+          color: 'bg-[#5b6a58]',
           icon: Clock
         };
       }
@@ -546,7 +557,7 @@ export default function DashboardPage() {
       type: 'EXPIRED',
       label: 'Süre Doldu',
       daysLeft: 0,
-      color: 'bg-red-500',
+      color: 'bg-[#b4603c]',
       icon: Clock
     };
   };
@@ -590,7 +601,7 @@ export default function DashboardPage() {
     { label: 'Yeni Sipariş', hint: 'POS ekranı', href: '/admin/pos', icon: Plus },
     { label: 'Masalar & QR', hint: 'Masa kartları', href: '/admin/tables', icon: QrCode },
     { label: 'Ürünler', hint: 'Menü yönetimi', href: '/admin/products', icon: ChefHat },
-    { label: 'Garson Çağrıları', hint: 'Canlı talepler', href: '/admin/waiter-calls', icon: BellRing },
+    { label: 'Garson Çağrıları', hint: 'Bekleyen talepler', href: '/admin/waiter-calls', icon: BellRing },
     { label: 'İstatistikler', hint: 'Satış raporu', href: '/admin/statistics', icon: BarChart3 },
     { label: 'Cafe Maili', hint: 'Kurumsal e-posta', href: '/admin/email', icon: Mail },
   ];
@@ -601,9 +612,9 @@ export default function DashboardPage() {
       <Dialog open={showPaymentSuccess} onOpenChange={setShowPaymentSuccess}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-green-600">
-              <Crown className="w-5 h-5" />
-              Ödeme Başarılı
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2 className="w-5 h-5 text-[#5b6a58]" />
+              Ödeme başarılı
             </DialogTitle>
             <DialogDescription>
               Aboneliğiniz başarıyla yenilenmiştir.
@@ -667,10 +678,6 @@ export default function DashboardPage() {
             <span>Kontrol Merkezi</span>
             <span className="h-1 w-1 rounded-full bg-muted-foreground/50" />
             <span className="normal-case tracking-normal">{format(new Date(), 'd MMMM yyyy, EEEE', { locale: tr })}</span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-700">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Canlı
-            </span>
           </div>
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">Panel</h2>
           <p className="text-sm sm:text-base text-muted-foreground">
@@ -707,24 +714,24 @@ export default function DashboardPage() {
 
       {/* Subscription Status Banner - Ultra Compact */}
       {subStatus && (
-        <div className={`${subStatus.color} rounded-lg shadow-sm text-white relative overflow-hidden`}>
-           <div className="absolute right-0 top-0 h-full w-24 bg-white/10 skew-x-12 translate-x-8" />
-           <div className="px-4 py-3 flex items-center justify-between relative z-10">
+        <div className={`${subStatus.color} border border-black/10 text-white`}>
+           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div className="flex items-center gap-3">
-                 <subStatus.icon className="h-5 w-5 shrink-0" />
-                 <div className="flex items-center gap-2">
-                    <span className="font-semibold text-sm">{subStatus.label}</span>
-                    <span className="text-white/80 text-xs">
-                       • {subStatus.type === 'EXPIRED' 
-                          ? 'Süre doldu'
-                          : `${subStatus.daysLeft} Gün`}
+                 <subStatus.icon className="h-[18px] w-[18px] shrink-0 opacity-80" />
+                 <div className="flex flex-wrap items-baseline gap-x-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.16em] opacity-80">
+                       Abonelik
+                    </span>
+                    <span className="text-sm font-semibold">{subStatus.label}</span>
+                    <span className="text-xs text-white/75">
+                       {subStatus.type === 'EXPIRED' ? 'Süre doldu' : `${subStatus.daysLeft} gün kaldı`}
                     </span>
                  </div>
               </div>
-              <Button 
+              <Button
                 size="sm"
-                variant="secondary" 
-                className="h-7 text-xs px-3 bg-white/20 hover:bg-white/30 text-white border-none shadow-none"
+                variant="secondary"
+                className="h-7 rounded-none border-0 bg-white/15 px-3 text-[11px] uppercase tracking-[0.12em] hover:bg-white/25"
                 asChild
               >
                  <Link href="/pricing">
@@ -775,7 +782,7 @@ export default function DashboardPage() {
         {statCards.map((stat) => (
           <Link href={stat.href} key={stat.title} className="group">
             <div className="relative h-full overflow-hidden rounded-xl border bg-card p-4 transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-primary/40 group-hover:shadow-[0_18px_40px_-30px_rgba(0,0,0,0.5)]">
-              <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-primary/70 to-primary/10 opacity-0 transition-opacity group-hover:opacity-100" />
+              <div className="absolute inset-x-0 top-0 h-[3px] bg-primary/60 opacity-0 transition-opacity group-hover:opacity-100" />
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
@@ -783,7 +790,7 @@ export default function DashboardPage() {
                   </p>
                   <p className="mt-2 truncate text-2xl font-bold tabular-nums">{stat.value}</p>
                 </div>
-                <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${stat.bg} ${stat.color}`}>
+                <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-md border border-border/70 bg-card ${stat.color}`}>
                   <stat.icon className="h-[18px] w-[18px]" />
                 </span>
               </div>
@@ -865,7 +872,7 @@ export default function DashboardPage() {
                       ₺{bucket.total.toFixed(0)}
                     </span>
                     <div
-                      className="w-full rounded-t-md bg-gradient-to-t from-primary/25 to-primary/70 transition-all group-hover:from-primary/40 group-hover:to-primary"
+                      className="w-full rounded-t-sm bg-primary/50 transition-colors group-hover:bg-primary/85"
                       style={{ height: `${height}px` }}
                     />
                     <span className="text-[10px] tabular-nums text-muted-foreground">
@@ -881,7 +888,7 @@ export default function DashboardPage() {
         <div className="grid gap-3 rounded-xl border bg-card p-5 content-start">
           <h3 className="text-sm font-semibold">Anlık Durum</h3>
           {[
-            { label: 'Canlı masa', value: activeTablesCount, icon: Users, hint: 'Şu anda açık' },
+            { label: 'Açık masa', value: activeTablesCount, icon: Users, hint: 'Şu anda açık' },
             { label: 'Aktif ürün', value: stats.totalProducts, icon: Package, hint: 'Menüde yayında' },
             { label: 'Toplam sipariş', value: stats.totalOrders, icon: UtensilsCrossed, hint: 'Tüm zamanlar' },
           ].map((row) => (
@@ -906,6 +913,47 @@ export default function DashboardPage() {
           </Link>
         </div>
       </div>
+
+      {/* Ekip performansı */}
+      {stats.waiterPerformance && stats.waiterPerformance.length > 0 && (
+        <div className="rounded-xl border bg-card">
+          <div className="flex flex-wrap items-baseline justify-between gap-3 border-b px-5 py-4">
+            <div>
+              <h3 className="text-sm font-semibold">Ekip performansı</h3>
+              <p className="text-xs text-muted-foreground">Bugünkü servis, ciro ve memnuniyet dökümü</p>
+            </div>
+            <Link href="/admin/team" className="flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-primary">
+              Yetkiler <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+          <div className="divide-y">
+            {stats.waiterPerformance.slice(0, 6).map((member) => (
+              <div key={member.id} className="grid grid-cols-2 gap-3 px-5 py-3 sm:grid-cols-5 sm:items-center">
+                <div className="col-span-2 sm:col-span-1">
+                  <p className="text-sm font-medium leading-tight">{member.name || 'İsimsiz personel'}</p>
+                  <p className="text-[11px] text-muted-foreground">Ciro payı %{member.revenueContribution}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Servis</p>
+                  <p className="text-sm font-semibold tabular-nums">{member.servedTables} masa</p>
+                </div>
+                <div>
+                  <p className="text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Ort. süre</p>
+                  <p className="text-sm font-semibold tabular-nums">{member.avgServiceTime} dk</p>
+                </div>
+                <div>
+                  <p className="text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Puan</p>
+                  <p className="text-sm font-semibold tabular-nums">{member.avgRating} / 5</p>
+                </div>
+                <div className="text-left sm:text-right">
+                  <p className="text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Ciro</p>
+                  <p className="text-sm font-semibold tabular-nums">₺{Number(member.dailySales).toLocaleString('tr-TR')}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="flex flex-col lg:grid lg:grid-cols-7 gap-4">
         {/* Recent Orders */}
@@ -972,8 +1020,8 @@ export default function DashboardPage() {
             <CardHeader className="bg-slate-50/50 pb-4 border-b">
                <div className="flex items-center justify-between">
                   <CardTitle className="text-base flex items-center gap-2">
-                    <div className="p-1.5 bg-orange-100 rounded-lg">
-                      <Crown className="h-4 w-4 text-orange-600" />
+                    <div className="p-1.5 rounded-md bg-primary/10 text-primary">
+                      <UtensilsCrossed className="h-4 w-4" />
                     </div>
                     Popüler Ürünler
                   </CardTitle>
@@ -996,10 +1044,9 @@ export default function DashboardPage() {
                     {stats.popularProducts.map((product, index) => (
                       <div key={product.id} className="p-4 flex items-center gap-4 hover:bg-slate-50/50 transition-colors group">
                         <div className="flex-none font-bold text-sm w-6 text-center text-muted-foreground/50 group-hover:text-primary transition-colors">
-                           {index === 0 ? <Crown className="h-5 w-5 text-amber-500 mx-auto fill-amber-500" /> : 
-                            index === 1 ? <span className="text-slate-700 text-lg font-black">2</span> :
-                            index === 2 ? <span className="text-slate-600 text-lg font-black">3</span> :
-                            <span className="text-sm text-slate-400 font-medium">{index + 1}</span>}
+                           <span className={index === 0 ? 'text-sm font-bold text-primary' : 'text-sm font-semibold text-muted-foreground'}>
+                             {String(index + 1).padStart(2, '0')}
+                           </span>
                         </div>
                         
                         <div className="relative h-10 w-10 overflow-hidden rounded-lg border bg-white shadow-sm shrink-0">
@@ -1029,12 +1076,7 @@ export default function DashboardPage() {
                           
                           <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
                              <div 
-                               className={`h-full rounded-full ${
-                                 index === 0 ? 'bg-amber-500' : 
-                                 index === 1 ? 'bg-slate-700' :
-                                 index === 2 ? 'bg-slate-500' :
-                                 'bg-primary/60'
-                               }`}
+                               className="h-full rounded-full bg-primary/45"
                                style={{ width: `${Math.min(100, ((product._count?.orderItems || 0) / (stats.popularProducts[0]?._count?.orderItems || 1)) * 100)}%` }} 
                              />
                           </div>

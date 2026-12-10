@@ -5,7 +5,12 @@ import { signToken, requireAuth } from '../auth';
 import { HttpError, type AppEnv } from '../env';
 import { generateSecret, otpauthUrl, verifyCode } from '../totp';
 import { clientIp } from '../access';
-import { sendEmail, emailConfigured } from '../email';
+import {
+  sendEmail,
+  emailConfigured,
+  notifyNewCafeApplication,
+  notifyCafeAdminLogin,
+} from '../email';
 
 const auth = new Hono<AppEnv>();
 
@@ -165,6 +170,21 @@ auth.post('/auth/register', async (c) => {
         values (${adminId}, ${cafeId}, ${email}, ${passwordHash}, ${fullName}, true, false, now(), now())`,
     sql`delete from email_verifications where email = ${email} and code = ${verificationCode}`,
   ]);
+
+  // Dahili bildirim: yeni işletme paneli açtığında destek adresine e-posta düşer.
+  // Bildirim başarısız olsa bile kayıt akışı bozulmaz.
+  const notify = notifyNewCafeApplication(c.env, {
+    cafeName,
+    ownerName: fullName,
+    email,
+    phone,
+    source: 'Cafe admin kaydı',
+  }).catch((error) => console.error('Başvuru bildirimi gönderilemedi', String(error)));
+  try {
+    c.executionCtx.waitUntil(notify);
+  } catch {
+    await notify;
+  }
 
   return c.json({
     message: 'Başvurunuz alındı. Onaylandıktan sonra giriş yapabilirsiniz.',
@@ -341,11 +361,32 @@ auth.post('/auth/login', async (c) => {
   const cafe = cafes[0] ? camelize(cafes[0]) : null;
 
   let sessionId: string | null = null;
+  let firstLogin = false;
   if (sessionsReady) {
     try {
+      const sessions = (await sql`
+        select count(*)::int as total from auth_sessions where subject_id = ${admin.id}
+      `) as any[];
+      firstLogin = Number(sessions[0]?.total ?? 0) === 0;
       sessionId = await createSession(sql, c, admin.id, 'CAFE_ADMIN');
     } catch (error) {
       console.error('Oturum kaydı oluşturulamadı', String(error));
+    }
+  }
+
+  // Onaydan sonraki ilk panel girişi destek adresine bildirilir.
+  if (firstLogin) {
+    const loginNotify = notifyCafeAdminLogin(c.env, {
+      cafeName: cafe?.name ?? 'İşletme',
+      adminName: admin.name,
+      email: admin.email,
+      device: deviceLabel(c.req.header('user-agent') ?? ''),
+      ip: clientIp(c) || '',
+    }).catch((error) => console.error('Giriş bildirimi gönderilemedi', String(error)));
+    try {
+      c.executionCtx.waitUntil(loginNotify);
+    } catch {
+      await loginNotify;
     }
   }
 

@@ -17,6 +17,7 @@ import {
   Users,
   CreditCard,
   Mail,
+  ShieldCheck,
   Search,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -60,6 +61,7 @@ const menuGroups: { label: string; items: { title: string; href: string; icon: t
     label: 'Yönetim',
     items: [
       { title: 'Personel', href: '/admin/staff', icon: Users },
+      { title: 'Ekip & Yetkiler', href: '/admin/team', icon: ShieldCheck },
       { title: 'Cafe Maili', href: '/admin/email', icon: Mail },
       { title: 'Ayarlar', href: '/admin/settings', icon: Settings },
     ],

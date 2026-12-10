@@ -29,11 +29,14 @@ new_sqlite_classes = ["PosAgentHub"]
 # Email Sending için onboard edilmiş olması gerekir (bkz. docs/email-sending.md).
 [[send_email]]
 name = "EMAIL"
-allowed_sender_addresses = ["info@qrders.com.tr"]
+allowed_sender_addresses = ["info@qrders.com.tr", "support@qrders.com.tr"]
 
 [vars]
 MAIL_FROM = "info@qrders.com.tr"
 MAIL_FROM_NAME = "QRders"
+# İşletme başvurusu / ilk panel girişi bildirimleri support@ adresinden gider.
+SUPPORT_MAIL_FROM = "support@qrders.com.tr"
+ADMIN_NOTIFY_EMAIL = "jewelkaan01@gmail.com"
 
 [triggers]
 crons = ["*/5 * * * *"]

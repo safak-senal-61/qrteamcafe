@@ -295,7 +295,7 @@ export default function PricingPage() {
 
           <div>
             {!billingCycle.endsWith('_months') && (
-              <div className="qrd-toggle" role="group" aria-label="Faturalama dönemi">
+              <div className="qrd-billing" role="group" aria-label="Faturalama dönemi">
                 <button
                   type="button"
                   onClick={() => setBillingCycle('monthly')}
@@ -310,7 +310,7 @@ export default function PricingPage() {
                 >
                   Yıllık
                   {!isPriceLoading && discountPercentage > 0 && (
-                    <span className="qrd-toggle__tag">%{discountPercentage}</span>
+                    <span className="qrd-billing__tag">%{discountPercentage}</span>
                   )}
                 </button>
               </div>

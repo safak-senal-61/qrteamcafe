@@ -11,6 +11,10 @@ export interface Env {
   ONESIGNAL_MAIL_FROM?: string;
   /** Cloudflare Email Service gönderen adresi; varsayılan info@qrders.com.tr */
   MAIL_FROM?: string;
+  /** Dahili bildirimlerde kullanılan destek adresi; varsayılan support@qrders.com.tr */
+  SUPPORT_MAIL_FROM?: string;
+  /** Yeni işletme başvurusu ve giriş bildirimlerinin gideceği adres. */
+  ADMIN_NOTIFY_EMAIL?: string;
   MAIL_FROM_NAME?: string;
   /** Süper admin kayıt anahtarı (wrangler secret). */
   SUPER_ADMIN_REGISTER_KEY?: string;

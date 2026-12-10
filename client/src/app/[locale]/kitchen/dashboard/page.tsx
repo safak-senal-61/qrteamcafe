@@ -1,33 +1,22 @@
 'use client';
 
-import { useEffect, useState, useRef, useCallback } from 'react';
-import { api } from '@/lib/api';
-import { Button } from '@/components/ui/button';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { LogOut, RefreshCcw, ChefHat, CheckCircle2, Clock } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { api } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { useWaiterSocket } from '@/providers/WaiterSocketProvider';
+import { CheckCircle2, ChefHat, LogOut, RefreshCcw, Volume2, VolumeX } from 'lucide-react';
 
 interface OrderItem {
   id: string;
-  product: {
-    name: string;
-    category?: {
-        name: string;
-    };
-  };
+  product: { name: string; category?: { name: string } };
   quantity: number;
   note?: string;
 }
 
 interface Order {
   id: string;
-  table?: {
-    tableNumber: number;
-  };
+  table?: { tableNumber: number };
   status: string;
   items: OrderItem[];
   note?: string;
@@ -35,32 +24,58 @@ interface Order {
   updatedAt: string;
 }
 
+const clock = (value: string) =>
+  new Date(value).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+
+const waited = (value: string) =>
+  Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000));
+
+const STATUS_LABEL: Record<string, string> = {
+  PENDING: 'Yeni sipariş',
+  PREPARING: 'Hazırlanıyor',
+  READY: 'Hazır',
+  DELIVERED: 'Servis edildi',
+  COMPLETED: 'Tamamlandı',
+  CANCELLED: 'İptal',
+};
+
 export default function KitchenDashboard() {
   const router = useRouter();
   const { toast } = useToast();
   const { socket } = useWaiterSocket();
+
   const [orders, setOrders] = useState<Order[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [soundOn, setSoundOn] = useState(true);
+  const [now, setNow] = useState(Date.now());
+  const [cafeName, setCafeName] = useState('Mutfak');
+  const [chef, setChef] = useState('');
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     audioRef.current = new Audio('https://cdn.freesound.org/previews/316/316847_4939433-lq.mp3');
   }, []);
 
-  const playNotification = useCallback(() => {
-    if (audioRef.current) {
-      audioRef.current.play().catch(e => console.error('Audio play failed', e));
-    }
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
   }, []);
 
-  const checkAuth = useCallback(() => {
-    const waiterInfo = localStorage.getItem('waiter-info');
-    if (!waiterInfo) {
+  const ping = useCallback(() => {
+    if (!soundOn) return;
+    audioRef.current?.play().catch(() => undefined);
+  }, [soundOn]);
+
+  const guard = useCallback(() => {
+    const raw = localStorage.getItem('waiter-info');
+    if (!raw) {
       router.push('/waiter/login');
       return null;
     }
     try {
-      const parsed = JSON.parse(waiterInfo);
+      const parsed = JSON.parse(raw);
+      setCafeName(parsed.cafeName || 'Mutfak');
+      setChef([parsed.firstName, parsed.lastName].filter(Boolean).join(' '));
       if (parsed.role !== 'KITCHEN') {
         router.push('/waiter/dashboard');
         return null;
@@ -73,266 +88,270 @@ export default function KitchenDashboard() {
   }, [router]);
 
   const fetchOrders = useCallback(async () => {
-    const waiterInfo = checkAuth();
-    if (!waiterInfo) return;
-
+    const me = guard();
+    if (!me) return;
     try {
-      setIsLoading(true);
-      const res = await api.get(`/orders/active?cafeId=${waiterInfo.cafeId}`);
-      // Only show orders relevant to kitchen: PENDING, PREPARING, READY
-      // Optionally filter out DELIVERED if not needed, but API returns it.
-      // We'll filter in the UI tabs.
+      const res = await api.get(`/orders/active?cafeId=${me.cafeId}`);
       setOrders(res.data);
-    } catch (error) {
-      console.error('Orders fetch error:', error);
-      toast({
-        variant: 'destructive',
-        title: 'Hata',
-        description: 'Siparişler yüklenemedi.',
-      });
+    } catch {
+      toast({ variant: 'destructive', title: 'Hata', description: 'Siparişler yüklenemedi.' });
     } finally {
       setIsLoading(false);
     }
-  }, [checkAuth, toast]);
+  }, [guard, toast]);
 
   useEffect(() => {
     fetchOrders();
-    // Backup polling every 60s
-    const interval = setInterval(fetchOrders, 60000); 
+    const interval = setInterval(fetchOrders, 60000);
     return () => clearInterval(interval);
   }, [fetchOrders]);
 
   useEffect(() => {
     if (!socket) return;
-
-    const onNewOrder = (newOrder: Order) => {
-      // Check if order is already in the list to avoid duplicates
-      setOrders(prev => {
-        if (prev.find(o => o.id === newOrder.id)) return prev;
-        playNotification();
-        toast({
-            title: 'Yeni Sipariş!',
-            description: `Masa ${newOrder.table?.tableNumber || '?'} yeni sipariş verdi.`,
-        });
-        return [newOrder, ...prev];
-      });
+    const onNew = (order: Order) => {
+      setOrders((prev) => (prev.some((o) => o.id === order.id) ? prev : [order, ...prev]));
+      ping();
+      toast({ title: 'Yeni sipariş', description: `Masa ${order.table?.tableNumber ?? '—'}` });
     };
+    const onUpdate = (order: Order) =>
+      setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, ...order } : o)));
 
-    const onOrderStatusUpdate = (updatedOrder: Order) => {
-        setOrders(prev => prev.map(o => o.id === updatedOrder.id ? updatedOrder : o));
-    };
-
-    socket.on('newOrder', onNewOrder);
-    socket.on('orderStatusUpdate', onOrderStatusUpdate);
-
+    socket.on('newOrder', onNew);
+    socket.on('orderStatusUpdate', onUpdate);
     return () => {
-      socket.off('newOrder', onNewOrder);
-      socket.off('orderStatusUpdate', onOrderStatusUpdate);
+      socket.off('newOrder', onNew);
+      socket.off('orderStatusUpdate', onUpdate);
     };
-  }, [socket, playNotification, toast]);
+  }, [socket, ping, toast]);
 
-  const handleLogout = () => {
+  const setStatus = async (order: Order, status: 'PREPARING' | 'READY') => {
+    try {
+      await api.patch(`/orders/${order.id}/status`, { status });
+      toast({ title: 'Güncellendi', description: `Masa ${order.table?.tableNumber ?? '—'} · ${STATUS_LABEL[status]}` });
+      fetchOrders();
+    } catch {
+      toast({ variant: 'destructive', title: 'Hata', description: 'Durum güncellenemedi.' });
+    }
+  };
+
+  const signOut = () => {
     localStorage.removeItem('waiter-token');
     localStorage.removeItem('waiter-info');
     router.push('/waiter/login');
   };
 
-  const updateStatus = async (orderId: string, newStatus: string) => {
-    try {
-      await api.patch(`/orders/${orderId}/status`, { status: newStatus });
-      toast({
-        title: 'Başarılı',
-        description: `Sipariş durumu güncellendi: ${getStatusLabel(newStatus)}`,
-      });
-      fetchOrders();
-    } catch {
-      toast({
-        variant: 'destructive',
-        title: 'Hata',
-        description: 'Durum güncellenemedi.',
-      });
-    }
-  };
+  const pending = orders.filter((o) => o.status === 'PENDING');
+  const preparing = orders.filter((o) => o.status === 'PREPARING');
+  const ready = orders.filter((o) => o.status === 'READY');
+  const delivered = orders.filter((o) => o.status === 'DELIVERED' || o.status === 'COMPLETED');
 
-  const getStatusLabel = (status: string) => {
-    switch (status) {
-      case 'PENDING': return 'Yeni Sipariş';
-      case 'PREPARING': return 'Hazırlanıyor';
-      case 'READY': return 'Hazır';
-      case 'DELIVERED': return 'Teslim Edildi';
-      case 'COMPLETED': return 'Tamamlandı';
-      case 'CANCELLED': return 'İptal';
-      default: return status;
-    }
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'PENDING': return 'bg-red-100 text-red-800 border-red-200';
-      case 'PREPARING': return 'bg-yellow-100 text-yellow-800 border-yellow-200';
-      case 'READY': return 'bg-green-100 text-green-800 border-green-200';
-      default: return 'bg-gray-100 text-gray-800';
-    }
-  };
-
-  // Group orders by status
-  const pendingOrders = orders.filter(o => o.status === 'PENDING');
-  const preparingOrders = orders.filter(o => o.status === 'PREPARING');
-  const readyOrders = orders.filter(o => o.status === 'READY');
-  const deliveredOrders = orders.filter(o => o.status === 'DELIVERED');
-
-  const OrderCard = ({ order }: { order: Order }) => (
-    <Card className={`border-2 ${order.status === 'PENDING' ? 'border-red-500 animate-pulse' : ''}`}>
-      <CardHeader className="pb-2">
-        <div className="flex justify-between items-start">
-          <CardTitle className="text-xl">Masa {order.table?.tableNumber || '?'}</CardTitle>
-          <Badge className={getStatusColor(order.status)} variant="outline">
-            {getStatusLabel(order.status)}
-          </Badge>
-        </div>
-        <div className="text-sm text-muted-foreground flex items-center gap-1">
-          <Clock className="w-3 h-3" />
-          {new Date(order.createdAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}
-          <span className="text-xs ml-1">
-             ({Math.floor((new Date().getTime() - new Date(order.createdAt).getTime()) / 60000)} dk önce)
+  const Ticket = ({ order, action }: { order: Order; action?: React.ReactNode }) => {
+    const late = waited(order.createdAt) > 12 && order.status !== 'READY';
+    return (
+      <article className={`stf-ticket ${order.status === 'PENDING' ? 'is-new' : ''}`}>
+        <div className="stf-ticket__top">
+          <span className="stf-ticket__no">Masa {order.table?.tableNumber ?? '—'}</span>
+          <span className={`stf-ticket__time ${late ? 'is-late' : ''}`}>
+            {clock(order.createdAt)} · {waited(order.createdAt)} dk
           </span>
         </div>
-      </CardHeader>
-      <CardContent>
-        <div className="space-y-3">
-          {order.items.map((item, idx) => (
-            <div key={idx} className="flex justify-between items-start border-b pb-2 last:border-0">
-              <div className="font-bold text-lg">{item.quantity}x</div>
-              <div className="flex-1 px-3">
-                <div className="font-medium text-lg">{item.product.name}</div>
-                {item.note && (
-                  <div className="text-sm bg-yellow-100 text-yellow-800 p-1 rounded mt-1">
-                    Not: {item.note}
-                  </div>
-                )}
-                {item.product.category && (
-                    <div className="text-xs text-muted-foreground mt-0.5">
-                        {item.product.category.name}
-                    </div>
-                )}
-              </div>
-            </div>
+        <ul>
+          {order.items.map((item) => (
+            <li key={item.id}>
+              <b>{item.quantity}x</b>
+              <span>
+                {item.product.name}
+                {item.product.category?.name ? <small>{item.product.category.name}</small> : null}
+                {item.note ? <small style={{ color: 'var(--stf-copper)' }}>Not: {item.note}</small> : null}
+              </span>
+            </li>
           ))}
-          {order.note && (
-             <div className="mt-2 p-2 bg-blue-50 text-blue-800 rounded border border-blue-200">
-                <span className="font-bold text-xs block">Sipariş Notu:</span>
-                {order.note}
-             </div>
-          )}
-        </div>
-      </CardContent>
-      <CardFooter className="flex gap-2 pt-2">
-        {order.status === 'PENDING' && (
-          <Button 
-            className="w-full bg-yellow-600 hover:bg-yellow-700 text-white" 
-            size="lg"
-            onClick={() => updateStatus(order.id, 'PREPARING')}
-          >
-            <ChefHat className="mr-2 h-5 w-5" /> Hazırla
-          </Button>
-        )}
-        {order.status === 'PREPARING' && (
-          <Button 
-            className="w-full bg-green-600 hover:bg-green-700 text-white" 
-            size="lg"
-            onClick={() => updateStatus(order.id, 'READY')}
-          >
-            <CheckCircle2 className="mr-2 h-5 w-5" /> Hazır
-          </Button>
-        )}
-        {order.status === 'READY' && (
-            <div className="w-full text-center text-green-600 font-bold border border-green-200 bg-green-50 p-2 rounded">
-                Servis Bekleniyor
-            </div>
-        )}
-      </CardFooter>
-    </Card>
-  );
+        </ul>
+        {order.note && <div className="stf-ticket__note">Adisyon notu: {order.note}</div>}
+        {action && <div style={{ marginTop: 12 }}>{action}</div>}
+      </article>
+    );
+  };
+
+  if (isLoading) {
+    return (
+      <div className="stf stf-loading">
+        <span>Mutfak ekranı hazırlanıyor</span>
+      </div>
+    );
+  }
 
   return (
-    <div className="p-4 md:p-8 min-h-screen bg-gray-50 dark:bg-gray-900">
-      <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
-        <div>
-           <h1 className="text-3xl font-bold flex items-center gap-2">
-             <ChefHat className="h-8 w-8" />
-             Mutfak Paneli
-           </h1>
-           <p className="text-muted-foreground">Aktif siparişleri buradan yönetebilirsiniz.</p>
+    <div className="stf">
+      <header className="stf-bar">
+        <div className="stf-brand">
+          <b>
+            qrders<i>.</i> mutfak
+          </b>
+          <span>{cafeName}</span>
         </div>
-        <div className="flex gap-2">
-            <Button variant="outline" onClick={fetchOrders} disabled={isLoading}>
-            <RefreshCcw className={`mr-2 h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
-            Yenile
-            </Button>
-            <Button variant="destructive" onClick={handleLogout}>
-            <LogOut className="mr-2 h-4 w-4" /> Çıkış
-            </Button>
-        </div>
-      </div>
-
-      <Tabs defaultValue="pending" className="w-full">
-        <TabsList className="grid w-full grid-cols-4 mb-8 h-12">
-          <TabsTrigger value="pending" className="text-lg">
-             Yeni <Badge className="ml-2 bg-red-500 hover:bg-red-600">{pendingOrders.length}</Badge>
-          </TabsTrigger>
-          <TabsTrigger value="preparing" className="text-lg">
-             Hazırlanan <Badge className="ml-2 bg-yellow-500 hover:bg-yellow-600">{preparingOrders.length}</Badge>
-          </TabsTrigger>
-          <TabsTrigger value="ready" className="text-lg">
-             Hazır <Badge className="ml-2 bg-green-500 hover:bg-green-600">{readyOrders.length}</Badge>
-          </TabsTrigger>
-          <TabsTrigger value="delivered" className="text-lg">
-             Teslim Edilen ({deliveredOrders.length})
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="pending" className="space-y-4">
-            {pendingOrders.length === 0 ? (
-                <div className="text-center py-12 text-muted-foreground text-xl bg-white dark:bg-gray-800 rounded-lg shadow-sm">
-                    Yeni sipariş yok.
-                </div>
-            ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                    {pendingOrders.map(order => <OrderCard key={order.id} order={order} />)}
-                </div>
-            )}
-        </TabsContent>
-
-        <TabsContent value="preparing" className="space-y-4">
-            {preparingOrders.length === 0 ? (
-                <div className="text-center py-12 text-muted-foreground text-xl bg-white dark:bg-gray-800 rounded-lg shadow-sm">
-                    Hazırlanan sipariş yok.
-                </div>
-            ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                    {preparingOrders.map(order => <OrderCard key={order.id} order={order} />)}
-                </div>
-            )}
-        </TabsContent>
-
-        <TabsContent value="ready" className="space-y-4">
-            {readyOrders.length === 0 ? (
-                <div className="text-center py-12 text-muted-foreground text-xl bg-white dark:bg-gray-800 rounded-lg shadow-sm">
-                    Servis bekleyen sipariş yok.
-                </div>
-            ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                    {readyOrders.map(order => <OrderCard key={order.id} order={order} />)}
-                </div>
-            )}
-        </TabsContent>
-        
-        <TabsContent value="delivered" className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 opacity-75">
-                {deliveredOrders.map(order => <OrderCard key={order.id} order={order} />)}
+        <div className="stf-bar__right">
+          <span className="stf-role">
+            <i />
+            Mutfak Personeli
+          </span>
+          {chef && (
+            <div className="stf-who">
+              <strong>{chef}</strong>
+              <small>Sipariş hazırlığı</small>
             </div>
-        </TabsContent>
-      </Tabs>
+          )}
+          <button
+            type="button"
+            className={`stf-iconbtn ${soundOn ? 'is-live' : ''}`}
+            onClick={() => setSoundOn((v) => !v)}
+            aria-label="Bildirim sesi"
+          >
+            {soundOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
+          </button>
+          <button type="button" className="stf-iconbtn" onClick={fetchOrders} aria-label="Yenile">
+            <RefreshCcw size={16} />
+          </button>
+          <button type="button" className="stf-iconbtn" onClick={signOut} aria-label="Çıkış">
+            <LogOut size={16} />
+          </button>
+        </div>
+      </header>
+
+      <main className="stf-main">
+        <div className="stf-head">
+          <div>
+            <h1>Mutfak akışı</h1>
+            <p>Yeni siparişleri hazırlığa alın, tamamlananları servise bırakın.</p>
+          </div>
+          <div className="stf-head__actions">
+            <ChefHat size={16} style={{ color: 'var(--stf-copper)' }} />
+            <span className="stf-role">{pending.length + preparing.length} açık fiş</span>
+          </div>
+        </div>
+
+        <div className="stf-stats">
+          <div className="stf-stat">
+            <small>Yeni</small>
+            <b>{pending.length}</b>
+          </div>
+          <div className="stf-stat">
+            <small>Hazırlanıyor</small>
+            <b>{preparing.length}</b>
+          </div>
+          <div className="stf-stat">
+            <small>Servis bekliyor</small>
+            <b>{ready.length}</b>
+          </div>
+          <div className="stf-stat is-accent">
+            <small>Bugün servis</small>
+            <b>{delivered.length}</b>
+          </div>
+        </div>
+
+        <div className="stf-board">
+          <section className="stf-col">
+            <div className="stf-col__head">
+              <span>Yeni</span>
+              <b>{pending.length}</b>
+            </div>
+            <div className="stf-col__body">
+              {pending.length === 0 ? (
+                <div className="stf-empty" style={{ border: 0 }}>
+                  <b>Bekleyen fiş yok</b>
+                  Yeni siparişler buraya düşer.
+                </div>
+              ) : (
+                pending.map((order) => (
+                  <Ticket
+                    key={order.id}
+                    order={order}
+                    action={
+                      <button
+                        type="button"
+                        className="stf-btn stf-btn--block stf-btn--sm"
+                        onClick={() => setStatus(order, 'PREPARING')}
+                      >
+                        <ChefHat size={14} /> Hazırlığa al
+                      </button>
+                    }
+                  />
+                ))
+              )}
+            </div>
+          </section>
+
+          <section className="stf-col">
+            <div className="stf-col__head">
+              <span>Hazırlanıyor</span>
+              <b>{preparing.length}</b>
+            </div>
+            <div className="stf-col__body">
+              {preparing.length === 0 ? (
+                <div className="stf-empty" style={{ border: 0 }}>
+                  <b>Tezgahta iş yok</b>
+                  Hazırlığa alınan fişler burada bekler.
+                </div>
+              ) : (
+                preparing.map((order) => (
+                  <Ticket
+                    key={order.id}
+                    order={order}
+                    action={
+                      <button
+                        type="button"
+                        className="stf-btn stf-btn--copper stf-btn--block stf-btn--sm"
+                        onClick={() => setStatus(order, 'READY')}
+                      >
+                        <CheckCircle2 size={14} /> Hazır
+                      </button>
+                    }
+                  />
+                ))
+              )}
+            </div>
+          </section>
+
+          <section className="stf-col">
+            <div className="stf-col__head">
+              <span>Servis bekliyor</span>
+              <b>{ready.length}</b>
+            </div>
+            <div className="stf-col__body">
+              {ready.length === 0 ? (
+                <div className="stf-empty" style={{ border: 0 }}>
+                  <b>Servis kuyruğu boş</b>
+                  Hazır işaretlenen fişler burada görünür.
+                </div>
+              ) : (
+                ready.map((order) => <Ticket key={order.id} order={order} />)
+              )}
+            </div>
+          </section>
+        </div>
+
+        {delivered.length > 0 && (
+          <section className="stf-sec" style={{ marginTop: 16 }}>
+            <div className="stf-sec__head">
+              <h2>Servis edilenler</h2>
+              <span>{delivered.length} fiş</span>
+            </div>
+            <div className="stf-sec__body" style={{ display: 'grid', gap: 4 }}>
+              {delivered.slice(0, 12).map((order) => (
+                <div key={order.id} className="stf-kv">
+                  <span>
+                    Masa {order.table?.tableNumber ?? '—'} · {clock(order.createdAt)}
+                  </span>
+                  <b>{STATUS_LABEL[order.status] ?? order.status}</b>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+        <p style={{ marginTop: 14, fontSize: 11, color: 'var(--stf-muted)' }}>
+          Son güncelleme {clock(new Date(now).toISOString())}
+        </p>
+      </main>
     </div>
   );
 }

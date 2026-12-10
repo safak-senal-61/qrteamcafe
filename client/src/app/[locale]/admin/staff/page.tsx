@@ -329,6 +329,9 @@ export default function StaffPage() {
                               <DropdownMenuItem onClick={() => handleUpdateStatus(waiter.id, 'ACTIVE', 'CASHIER_WAITER')}>
                                 Kasiyer/Garson
                               </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => handleUpdateStatus(waiter.id, 'ACTIVE', 'KITCHEN')}>
+                                Mutfak Personeli
+                              </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
 
