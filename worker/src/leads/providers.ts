@@ -45,9 +45,10 @@ async function fetchWithRetry(url: string, init: RequestInit, attempts = 3): Pro
 
 /** Overpass için birden fazla ayna: biri düşerse sıradakine geçer. */
 const OVERPASS_ENDPOINTS = [
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
-  'https://overpass.osm.ch/api/interpreter',
   'https://overpass-api.de/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
 ];
 
 async function overpassQuery(query: string): Promise<any> {
@@ -98,9 +99,12 @@ function instagramFrom(value: unknown): string | null {
 
 type BBox = { south: number; west: number; north: number; east: number };
 
+const AREA_PRIORITY = ['city', 'town', 'municipality', 'village', 'suburb', 'borough', 'administrative'];
+
+/** Şehir merkezini bulur; il/ilçe sınırı çok genişse arama alanını merkeze göre daraltır. */
 async function geocodeArea(city: string, district?: string): Promise<BBox | null> {
   const query = [district, city, 'Türkiye'].filter(Boolean).join(', ');
-  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=tr&q=${encodeURIComponent(query)}`;
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=tr&q=${encodeURIComponent(query)}`;
   const res = await fetchWithRetry(url, {
     headers: {
       'User-Agent': 'QRders-LeadFinder/1.0 (support@qrders.com.tr)',
@@ -108,11 +112,34 @@ async function geocodeArea(city: string, district?: string): Promise<BBox | null
     },
   });
   const rows = (await res.json().catch(() => [])) as any[];
-  const bbox = rows[0]?.boundingbox as string[] | undefined;
-  if (!bbox || bbox.length !== 4) return null;
-  const [south, north, west, east] = bbox.map(Number);
-  if ([south, north, west, east].some((value) => !Number.isFinite(value))) return null;
-  return { south, west, north, east };
+  if (!Array.isArray(rows) || rows.length === 0) return null;
+
+  const ranked = [...rows].sort((a, b) => {
+    const ai = AREA_PRIORITY.indexOf(String(a?.addresstype ?? ''));
+    const bi = AREA_PRIORITY.indexOf(String(b?.addresstype ?? ''));
+    return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+  });
+  const row = ranked[0];
+  const raw = (row?.boundingbox as string[] | undefined)?.map(Number);
+  let lat = Number(row?.lat);
+  let lon = Number(row?.lon);
+
+  if (!raw || raw.length !== 4 || raw.some((value) => !Number.isFinite(value))) return null;
+  const [south, north, west, east] = raw;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+    lat = (south + north) / 2;
+    lon = (west + east) / 2;
+  }
+
+  // İl/ilçe sınırı çok geniş olabilir: merkez çevresinde ~9 km yarıçaplı alan kullanılır.
+  const latSpan = Math.min(north - south, 0.16);
+  const lngSpan = Math.min(east - west, 0.22);
+  return {
+    south: Math.max(south, lat - latSpan / 2),
+    north: Math.min(north, lat + latSpan / 2),
+    west: Math.max(west, lon - lngSpan / 2),
+    east: Math.min(east, lon + lngSpan / 2),
+  };
 }
 
 const OSM_FILTERS: Record<string, string[]> = {
