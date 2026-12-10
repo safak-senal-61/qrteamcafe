@@ -79,7 +79,7 @@ leads.get('/leads-admin/diag', async (c) => {
         c.env,
         getSql(c.env),
         { city, category: c.req.query('category') || 'restaurant', limit: number(c.req.query('limit')) ?? 5 },
-        { actor: 'diag', enrich: false },
+        { actor: 'diag', enrich: c.req.query('enrich') === '1' },
       );
     } catch (error) {
       const err = error as Error;

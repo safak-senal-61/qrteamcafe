@@ -16,5 +16,5 @@ jobs:
         env:
           KEY: ${{ secrets.SUPER_ADMIN_REGISTER_KEY }}
         run: |
-          curl -sS --max-time 180 "https://api.qrders.com.tr/leads-admin/diag?key=${KEY}&city=${{ inputs.city }}&run=1&limit=5" -o diag.json -w "HTTP %{http_code}\n"
+          curl -sS --max-time 180 "https://api.qrders.com.tr/leads-admin/diag?key=${KEY}&city=${{ inputs.city }}&run=1&limit=8&enrich=1" -o diag.json -w "HTTP %{http_code}\n"
           python3 -m json.tool diag.json || cat diag.json
