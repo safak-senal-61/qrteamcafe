@@ -24,16 +24,21 @@ jobs:
 
       - name: Menü özeti (anonim) ve önbellek başlığı
         run: |
-          curl -sS -D menu-headers.txt "https://api.qrders.com.tr/menu/bootstrap?cafe=demo-cafe" -o menu.json -w "HTTP %{http_code}\n" || true
+          SLUG=$(curl -sS "https://api.qrders.com.tr/cafes" | python3 -c "import json,sys;d=json.load(sys.stdin);print(d[0].get('slug') or d[0].get('id') if d else 'demo-cafe')")
+          echo "Slug: $SLUG"
+          curl -sS -D menu-headers.txt "https://api.qrders.com.tr/menu/bootstrap?cafe=${SLUG}" -o menu.json -w "HTTP %{http_code}\n"
           grep -i "x-cache\|cache-control" menu-headers.txt || true
           python3 -c "import json;d=json.load(open('menu.json'));print('kategori:',len(d.get('categories',[])),'ürün:',len(d.get('products',[])))" || cat menu.json
 
       - name: Menü özeti ikinci istek (önbellek isabeti beklenir)
         run: |
-          curl -sS -D menu2-headers.txt "https://api.qrders.com.tr/menu/bootstrap?cafe=demo-cafe" -o /dev/null -w "HTTP %{http_code}\n"
+          SLUG=$(curl -sS "https://api.qrders.com.tr/cafes" | python3 -c "import json,sys;d=json.load(sys.stdin);print(d[0].get('slug') or d[0].get('id') if d else 'demo-cafe')")
+          curl -sS -D menu2-headers.txt "https://api.qrders.com.tr/menu/bootstrap?cafe=${SLUG}" -o /dev/null -w "HTTP %{http_code}\n"
           grep -i "x-cache" menu2-headers.txt || true
 
       - name: Sistem durumu önbelleği
         run: |
           curl -sS -D status-headers.txt "https://api.qrders.com.tr/system-status" -o /dev/null -w "HTTP %{http_code}\n"
           grep -i "x-cache" status-headers.txt || true
+          curl -sS -D status2-headers.txt "https://api.qrders.com.tr/system-status" -o /dev/null -w "HTTP %{http_code}\n"
+          grep -i "x-cache" status2-headers.txt || true
