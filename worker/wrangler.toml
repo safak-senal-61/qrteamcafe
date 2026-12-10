@@ -8,6 +8,11 @@ keep_vars = true
 [observability]
 enabled = true
 
+# Veritabanı (Neon) ve diğer arka uçlara yakın çalışsın; kullanıcıya en yakın
+# POP yerine gecikmesi en düşük veri merkezinde çalıştırılır.
+[placement]
+mode = "smart"
+
 [[durable_objects.bindings]]
 name = "ROOMS"
 class_name = "RealtimeHub"
