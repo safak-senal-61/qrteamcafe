@@ -62,7 +62,11 @@ superAdmin.get('/super-admin/settings', async (c) => {
   const sql = getSql(c.env);
   const rows = (await sql`select key, value from system_settings`) as any[];
   const out: Record<string, string> = {};
-  for (const row of rows) out[row.key] = row.value;
+  for (const row of rows) {
+    // Bot oturum kayıtları ayarlar listesinde görünmesin.
+    if (String(row.key).startsWith('tg:session:')) continue;
+    out[row.key] = row.value;
+  }
   return c.json(out);
 });
 

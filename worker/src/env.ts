@@ -18,6 +18,10 @@ export interface Env {
   MAIL_FROM_NAME?: string;
   /** Süper admin kayıt anahtarı (wrangler secret). */
   SUPER_ADMIN_REGISTER_KEY?: string;
+  /** Yönetim Telegram botu (webhook) yapılandırması. */
+  TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_ADMIN_ID?: string;
+  TELEGRAM_WEBHOOK_SECRET?: string;
   CORS_ORIGINS?: string;
   /** Cloudflare Email Routing (Cafe Maili) */
   CLOUDFLARE_API_TOKEN?: string;

@@ -16,6 +16,7 @@ import customerRoutes from './routes/customers';
 import emailRoutes from './routes/email';
 import paymentRoutes from './routes/payments';
 import superAdminRoutes from './routes/superAdmin';
+import telegramRoutes from './telegram';
 import { reconcilePendingPayments } from './payments/reconcile';
 import { HttpError, type AppEnv, type Env } from './env';
 
@@ -101,6 +102,7 @@ app.route('/', menuRoutes);
 app.route('/', cafeRoutes);
 app.route('/', announcementRoutes);
 app.route('/', superAdminRoutes);
+app.route('/', telegramRoutes);
 app.route('/', supportRoutes);
 app.route('/', statsRoutes);
 app.route('/', orderRoutes);
