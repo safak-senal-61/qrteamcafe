@@ -126,6 +126,11 @@ let ready: Promise<void> | null = null;
 export function ensureLeadSchema(sql: any): Promise<void> {
   if (!ready) {
     ready = (async () => {
+      // Şema bir kez kurulur; sonraki soğuk başlangıçlarda tek sorguyla atlanır
+      // (Worker başına alt istek limiti keşif sorgusuna kalsın).
+      const existing = (await sql`select to_regclass('public.lead_businesses') as table_name`) as any[];
+      if (existing?.[0]?.table_name) return;
+
       for (const statement of STATEMENTS) {
         await sql.query(statement);
       }
