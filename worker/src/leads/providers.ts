@@ -175,6 +175,65 @@ function classify(tags: Record<string, string>): string {
   return 'restaurant';
 }
 
+/** Overpass yedeği: Nominatim POI araması (daha az kayıt, tamamen herkese açık veri). */
+async function nominatimFallback(box: BBox, params: DiscoveryParams): Promise<BusinessCandidate[]> {
+  const labels: Record<string, string> = {
+    restaurant: 'restaurant',
+    cafe: 'cafe',
+    coffee: 'cafe',
+    fast_food: 'fast food',
+    kebab: 'kebap',
+    pizza: 'pizza',
+    bakery: 'fırın',
+    dessert: 'pastane',
+    hotel_restaurant: 'otel restaurant',
+    local_food: 'restaurant',
+  };
+  const term = params.keyword || labels[params.category || 'restaurant'] || 'restaurant';
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=50&extratags=1&addressdetails=1&bounded=1&viewbox=${box.west},${box.north},${box.east},${box.south}&countrycodes=tr&q=${encodeURIComponent(`${term}, ${params.city}`)}`;
+  const res = await fetchWithRetry(url, {
+    headers: {
+      'User-Agent': 'QRders-LeadFinder/1.0 (support@qrders.com.tr)',
+      'Accept-Language': 'tr',
+    },
+  });
+  const rows = (await res.json().catch(() => [])) as any[];
+  if (!Array.isArray(rows)) return [];
+  return rows
+    .filter((row) => row && row.name && (row.category === 'amenity' || row.category === 'shop' || row.category === 'tourism'))
+    .slice(0, Math.min(params.limit ?? 50, 50))
+    .map((row) => {
+      const extra = row.extratags || {};
+      const lat = Number(row.lat);
+      const lng = Number(row.lon);
+      const address = (row.address || {}) as Record<string, string>;
+      return {
+        provider: 'osm' as const,
+        providerId: row.osm_type && row.osm_id ? `${row.osm_type}/${row.osm_id}` : null,
+        placeId: null,
+        name: String(row.name).trim(),
+        category: params.category || classify({ amenity: row.type || '' }),
+        phone: firstString(extra.phone, extra['contact:phone']),
+        email: firstString(extra.email, extra['contact:email']),
+        website: firstString(extra.website, extra['contact:website']),
+        instagram: firstString(extra['contact:instagram'], instagramFrom(extra.website)),
+        facebook: firstString(extra['contact:facebook'], extra.facebook),
+        mapsUrl: Number.isFinite(lat) ? `https://www.google.com/maps/search/?api=1&query=${lat},${lng}` : null,
+        address: firstString(row.display_name?.split(',').slice(0, 3).join(', ')),
+        city: params.city,
+        district: params.district || firstString(address.suburb, address.town, address.city_district),
+        lat: Number.isFinite(lat) ? lat : null,
+        lng: Number.isFinite(lng) ? lng : null,
+        rating: null,
+        reviewCount: null,
+        openingHours: firstString(extra.opening_hours),
+        businessStatus: 'OPERATIONAL',
+        sourceUrl: `https://www.openstreetmap.org/${row.osm_type}/${row.osm_id}`,
+        dataSource: 'osm-nominatim',
+      } as BusinessCandidate;
+    });
+}
+
 const osmProvider: BusinessProvider = {
   id: 'osm',
   label: 'OpenStreetMap (ücretsiz)',
@@ -197,7 +256,15 @@ const osmProvider: BusinessProvider = {
     }
     const query = `[out:json][timeout:20];\n(\n${parts.join('\n')}\n);\nout center tags 120;`;
 
-    const payload = await overpassQuery(query);
+    let payload: any;
+    try {
+      payload = await overpassQuery(query);
+    } catch {
+      // Overpass aynaları tümüyle yanıt vermezse Nominatim üzerinden sınırlı sonuç toplanır.
+      const fallback = await nominatimFallback(box, params);
+      if (fallback.length) return fallback;
+      throw new HttpError(502, 'Harita servisi şu anda yanıt vermiyor, lütfen birkaç dakika sonra tekrar deneyin.');
+    }
     const elements = (payload?.elements ?? []) as any[];
     const limit = Math.min(Math.max(params.limit ?? 60, 1), 120);
 

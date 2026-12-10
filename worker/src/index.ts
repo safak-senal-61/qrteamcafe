@@ -119,6 +119,10 @@ app.route('/api', emailRoutes);
 app.notFound((c) => c.json({ message: 'Endpoint bulunamadı', path: c.req.path }, 404));
 
 app.onError((err, c) => {
+  const status = (err as { status?: number } | null)?.status;
+  if (!(err instanceof HttpError) && typeof status === 'number' && status >= 400 && status < 600) {
+    return c.json({ message: (err as Error).message || 'İstek başarısız', statusCode: status }, status as any);
+  }
   if (err instanceof HttpError) {
     return c.json(
       { message: err.message, statusCode: err.status, ...(err.code ? { code: err.code } : {}) },
