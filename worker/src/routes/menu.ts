@@ -27,7 +27,7 @@ function mapCafe(row: any, options: { redact?: boolean } = {}) {
 
 menu.get('/cafes', async (c) => {
   const search = c.req.query('search');
-  return cachedJson(c, { ttl: 120, swr: 600 }, async () => {
+  return cachedJson(c, { ttl: 60, swr: 300 }, async () => {
     const sql = getSql(c.env);
     const rows = search
       ? ((await sql`
@@ -105,7 +105,7 @@ menu.get('/menu/bootstrap', optionalAuth, async (c) => {
 
   // İşletme sahibi çağrıları kişiye özel; önbelleğe alınmaz.
   if (c.get('auth')) return c.json((await produce()) as any);
-  return cachedJson(c, { ttl: 120, swr: 600 }, produce);
+  return cachedJson(c, { ttl: 60, swr: 300 }, produce);
 });
 
 menu.get('/cafes/:id', optionalAuth, async (c) => {
@@ -120,7 +120,7 @@ menu.get('/cafes/:id', optionalAuth, async (c) => {
 menu.get('/categories', async (c) => {
   const cafeId = c.req.query('cafeId');
   if (!cafeId) throw new HttpError(400, 'cafeId gerekli');
-  return cachedJson(c, { ttl: 120, swr: 600 }, async () => {
+  return cachedJson(c, { ttl: 60, swr: 300 }, async () => {
     const sql = getSql(c.env);
     const rows = (await sql`select * from categories where cafe_id = ${cafeId}`) as any[];
     const list = rows.map((r) => camelize<any>(r));
@@ -132,7 +132,7 @@ menu.get('/categories', async (c) => {
 menu.get('/products', async (c) => {
   const cafeId = c.req.query('cafeId');
   if (!cafeId) throw new HttpError(400, 'cafeId gerekli');
-  return cachedJson(c, { ttl: 120, swr: 600 }, async () => {
+  return cachedJson(c, { ttl: 60, swr: 300 }, async () => {
     const sql = getSql(c.env);
     const rows = (await sql`
       select p.*,

@@ -30,10 +30,10 @@ Kurallar:
 
 | Uç nokta | TTL | Not |
 | --- | --- | --- |
-| `GET /menu/bootstrap?cafe=` | 120 sn | Menü sayfasının tek isteği |
+| `GET /menu/bootstrap?cafe=` | 60 sn | Menü sayfasının tek isteği |
 | `GET /cafes` | 120 sn | İşletme listesi |
-| `GET /categories?cafeId=` | 120 sn | Menü kategorileri |
-| `GET /products?cafeId=` | 120 sn | Menü ürünleri |
+| `GET /categories?cafeId=` | 60 sn | Menü kategorileri |
+| `GET /products?cafeId=` | 60 sn | Menü ürünleri |
 | `GET /tables?cafeId=` | 10 sn | Doluluk sık değişir |
 | `GET /reviews?productId=` | 120 sn | Ürün yorumları |
 | `GET /system-status` | 60 sn | Layout'un her açılışta sorduğu ayar |
