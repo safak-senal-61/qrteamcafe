@@ -1,0 +1,60 @@
+name: Telegram bot setup
+
+# Bot token'ı Worker sırrına yazar ve webhook'u kurar.
+# Gerekli depo sırları: TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Token'ı Worker sırrına yaz
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "380e22072cf91cada3d6ab1c431a1f83"
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          if [ -z "$BOT_TOKEN" ]; then
+            echo "TELEGRAM_BOT_TOKEN depo sırrı tanımlı değil."
+            exit 1
+          fi
+          printf '%s' "$BOT_TOKEN" | npx wrangler secret put TELEGRAM_BOT_TOKEN
+
+      - name: Webhook'u kur
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          HOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+        run: |
+          if [ -z "$BOT_TOKEN" ]; then
+            echo "TELEGRAM_BOT_TOKEN depo sırrı tanımlı değil."
+            exit 1
+          fi
+          echo "setWebhook:"
+          curl -sS -X POST "https://api.telegram.org/bot$BOT_TOKEN/setWebhook" \
+            --data-urlencode "url=https://api.qrders.com.tr/telegram/webhook" \
+            --data-urlencode "secret_token=$HOOK_SECRET" \
+            --data-urlencode 'allowed_updates=["message","callback_query"]'
+          echo
+          echo "getMe:"
+          curl -sS "https://api.telegram.org/bot$BOT_TOKEN/getMe"
+          echo
+          echo "getWebhookInfo:"
+          curl -sS "https://api.telegram.org/bot$BOT_TOKEN/getWebhookInfo"
+          echo
