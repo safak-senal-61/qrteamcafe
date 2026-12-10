@@ -1,0 +1,30 @@
+name: Telegram webhook
+
+# Worker üzerindeki botun webhook adresini kurar ve durumunu yazar.
+# Gerekli depo sırrı: SUPER_ADMIN_REGISTER_KEY
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  webhook:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Webhook kur
+        env:
+          SETUP_KEY: ${{ secrets.SUPER_ADMIN_REGISTER_KEY }}
+        run: |
+          if [ -z "$SETUP_KEY" ]; then
+            echo "SUPER_ADMIN_REGISTER_KEY depo sırrı tanımlı değil."
+            exit 1
+          fi
+          echo "setup:"
+          curl -sS --get "https://api.qrders.com.tr/telegram/setup" \
+            --data-urlencode "key=$SETUP_KEY"
+          echo
+          echo "status:"
+          curl -sS --get "https://api.qrders.com.tr/telegram/status" \
+            --data-urlencode "key=$SETUP_KEY"
+          echo
