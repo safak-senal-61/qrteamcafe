@@ -51,4 +51,3 @@ crons = ["*/5 * * * *"]
 # Keşif + zenginleştirme çok sayıda dış istek ve DB sorgusu yapar.
 [limits]
 subrequests = 1000
-cpu_ms = 300000
