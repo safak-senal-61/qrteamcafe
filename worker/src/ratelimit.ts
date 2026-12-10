@@ -41,6 +41,7 @@ export async function authRateLimit(c: Context<AppEnv>): Promise<Response | null
 
   try {
     const { success } = await limiter.limit({ key: clientKey(c) });
+    c.header('X-RL-State', `${clientKey(c)}:${success ? 'ok' : 'blocked'}`);
     if (success) return null;
   } catch (error) {
     // Sınırlayıcı geçici olarak yanıt vermezse isteği engellemeyiz.

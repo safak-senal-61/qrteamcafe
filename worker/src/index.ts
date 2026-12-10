@@ -106,7 +106,6 @@ app.use('/auth/*', async (c, next) => {
   const blocked = await authRateLimit(c);
   if (blocked) return blocked;
   await next();
-  c.header('X-RL', `${c.req.method} ${c.req.path} ${c.env.AUTH_LIMITER ? 'limiter-var' : 'no-limiter'}`);
 });
 
 app.route('/', authRoutes);
