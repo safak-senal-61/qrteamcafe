@@ -22,6 +22,15 @@ jobs:
           print('Süre:', data.get('elapsedMs'), 'ms · kafe:', data.get('cafes'), '· gün:', data.get('analyticsDays'))
           PY
 
+      - name: Hız sınırı ayrı isteklerde birikiyor mu
+        env:
+          KEY: ${{ secrets.SUPER_ADMIN_REGISTER_KEY }}
+        run: |
+          for i in $(seq 1 14); do
+            curl -sS --max-time 20 "https://api.qrders.com.tr/diag/ratelimit?key=${KEY}&n=1&probe=gh-fixed-probe" \
+              | python3 -c "import json,sys;d=json.load(sys.stdin);print(${i}, d.get('allowed'), d.get('blocked'))"
+          done
+
       - name: Hız sınırı bağlaması (kaba kuvvet koruması)
         env:
           KEY: ${{ secrets.SUPER_ADMIN_REGISTER_KEY }}

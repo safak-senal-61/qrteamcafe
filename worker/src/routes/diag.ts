@@ -69,6 +69,9 @@ diag.get('/diag/ratelimit', async (c) => {
     const { success } = await limiter.limit({ key });
     results.push(success);
   }
+  // Tek çağrılık mod: ayrı HTTP istekleri arasında sayacın birikip
+  // birikmediğini ölçmek için kullanılır (n=1).
+
   const blocked = results.filter((ok) => !ok).length;
   return c.json({ ok: blocked > 0, calls: n, allowed: n - blocked, blocked, results });
 });
