@@ -50,4 +50,27 @@ diag.get('/diag/overview', async (c) => {
   }
 });
 
+/**
+ * Hız sınırı bağlamasının canlıda çalıştığını doğrular: aynı anahtarla
+ * art arda `n` çağrı yapar ve sonuçları döndürür. Sayaç tüketildiği için
+ * yalnızca teşhis amacıyla, rastgele bir anahtarla kullanılmalıdır.
+ */
+diag.get('/diag/ratelimit', async (c) => {
+  const expected = String(c.env.SUPER_ADMIN_REGISTER_KEY || '');
+  if (!keyMatches(c.req.query('key'), expected)) return c.json({ message: 'Yetkisiz' }, 401);
+
+  const limiter = c.env.AUTH_LIMITER;
+  if (!limiter) return c.json({ ok: false, error: 'AUTH_LIMITER bağlaması yok' }, 500);
+
+  const n = Math.min(Math.max(Number(c.req.query('n') ?? 12), 1), 40);
+  const key = c.req.query('probe') ?? `diag-${Date.now()}`;
+  const results: boolean[] = [];
+  for (let i = 0; i < n; i += 1) {
+    const { success } = await limiter.limit({ key });
+    results.push(success);
+  }
+  const blocked = results.filter((ok) => !ok).length;
+  return c.json({ ok: blocked > 0, calls: n, allowed: n - blocked, blocked, results });
+});
+
 export default diag;
