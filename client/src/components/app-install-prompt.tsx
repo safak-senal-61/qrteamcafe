@@ -148,7 +148,11 @@ export default function AppInstallPrompt({ locale = 'tr' }: { locale?: string })
     setNote(null);
     if (installEvent) {
       await installEvent.prompt();
-      const choice = await installEvent.userChoice;
+      // Pencere yanıtsız kalırsa düğme kilitlenmesin.
+      const choice = await Promise.race([
+        installEvent.userChoice?.catch(() => null) ?? Promise.resolve(null),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 30000)),
+      ]);
       if (choice?.outcome === 'accepted') {
         writePromptState({ installed: true, lastShownAt: Date.now() });
         setStandalone(true);
