@@ -1,3 +1,5 @@
+import type { RateLimitBinding } from './ratelimit';
+
 export interface Env {
   DATABASE_URL: string;
   JWT_SECRET: string;
@@ -38,6 +40,8 @@ export interface Env {
   PLACES_ENCRYPTION_SECRET?: string;
   LEADS_PROVIDER?: string;
   CORS_ORIGINS?: string;
+  /** Workers Rate Limiting API: /auth/* kaba kuvvet koruması. */
+  AUTH_LIMITER?: RateLimitBinding;
   /** Cloudflare Email Routing (Cafe Maili) */
   CLOUDFLARE_API_TOKEN?: string;
   CLOUDFLARE_ZONE_ID?: string;

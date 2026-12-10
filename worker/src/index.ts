@@ -22,6 +22,7 @@ import diagRoutes from './routes/diag';
 import telegramRoutes from './telegram';
 import { reconcilePendingPayments } from './payments/reconcile';
 import { HttpError, type AppEnv, type Env } from './env';
+import { authRateLimit } from './ratelimit';
 
 export { RealtimeHub } from './realtime';
 export { PosAgentHub } from './payments/agent';
@@ -99,6 +100,13 @@ const handleSocketIo = async (c: any) => {
 app.get('/socket.io/', handleSocketIo);
 app.get('/socket.io', handleSocketIo);
 app.get('/socket.io/*', handleSocketIo);
+
+// /auth/* yazma uç noktalarında IP başına deneme sınırı (kaba kuvvet koruması).
+app.use('/auth/*', async (c, next) => {
+  const blocked = await authRateLimit(c);
+  if (blocked) return blocked;
+  return next();
+});
 
 app.route('/', authRoutes);
 app.route('/', menuRoutes);
