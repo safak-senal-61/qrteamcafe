@@ -185,7 +185,26 @@ export async function runDiscovery(
       };
     });
 
-    const saved = (payload.length
+    // Aynı kayıt aynı partide iki kez gelirse (ör. kafe + restoran eşleşmesi) tekilleştirilir.
+    const merged = new Map<string, (typeof payload)[number]>();
+    for (const item of payload) {
+      const current = merged.get(item.dedupe_key);
+      if (!current) {
+        merged.set(item.dedupe_key, item);
+        continue;
+      }
+      for (const [key, value] of Object.entries(item)) {
+        if (value === null || value === undefined || value === '') continue;
+        if (key === 'score' || key === 'tier') continue;
+        if (current[key as keyof typeof current] == null || current[key as keyof typeof current] === '') {
+          (current as Record<string, unknown>)[key] = value;
+        }
+      }
+      current.score = Math.max(current.score, item.score);
+    }
+    const uniquePayload = [...merged.values()];
+
+    const saved = (uniquePayload.length
       ? await sql`
           insert into lead_businesses (
             id, dedupe_key, provider, provider_id, place_id, name, category, phone, email,
@@ -198,7 +217,7 @@ export async function runDiscovery(
             x.address, x.city, x.district, x.lat, x.lng, x.rating, x.review_count,
             x.opening_hours, x.business_status, x.source_url, x.data_source, x.score, x.tier,
             now(), now(), x.is_demo, now()
-          from jsonb_to_recordset(${JSON.stringify(payload)}::jsonb) as x(
+          from jsonb_to_recordset(${JSON.stringify(uniquePayload)}::jsonb) as x(
             dedupe_key text, provider text, provider_id text, place_id text, name text,
             category text, phone text, email text, website text, instagram text, facebook text,
             maps_url text, address text, city text, district text, lat double precision,
