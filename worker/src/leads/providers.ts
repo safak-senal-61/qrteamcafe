@@ -26,7 +26,7 @@ async function fetchWithRetry(url: string, init: RequestInit, attempts = 3): Pro
   let lastError: unknown = null;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
-      const res = await fetch(url, init);
+      const res = await fetch(url, { signal: AbortSignal.timeout(18000), ...init });
       if (res.ok) return res;
       if (res.status === 429 || res.status >= 500) {
         lastError = new HttpError(502, `Sağlayıcı yanıtı ${res.status}`);
@@ -46,6 +46,7 @@ async function fetchWithRetry(url: string, init: RequestInit, attempts = 3): Pro
 
 /** Overpass için birden fazla ayna: biri düşerse sıradakine geçer. */
 const OVERPASS_ENDPOINTS = [
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   'https://overpass-api.de/api/interpreter',
   'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
@@ -135,8 +136,8 @@ async function geocodeArea(city: string, district?: string): Promise<BBox | null
   }
 
   // İl/ilçe sınırı çok geniş olabilir: merkez çevresinde ~9 km yarıçaplı alan kullanılır.
-  const latSpan = Math.min(north - south, 0.16);
-  const lngSpan = Math.min(east - west, 0.22);
+  const latSpan = Math.min(north - south, 0.09);
+  const lngSpan = Math.min(east - west, 0.13);
   return {
     south: Math.max(south, lat - latSpan / 2),
     north: Math.min(north, lat + latSpan / 2),
@@ -194,7 +195,7 @@ const osmProvider: BusinessProvider = {
       parts.push(`node${filter}${keyword}(${bbox});`);
       parts.push(`way${filter}${keyword}(${bbox});`);
     }
-    const query = `[out:json][timeout:30];\n(\n${parts.join('\n')}\n);\nout center tags 200;`;
+    const query = `[out:json][timeout:20];\n(\n${parts.join('\n')}\n);\nout center tags 120;`;
 
     const payload = await overpassQuery(query);
     const elements = (payload?.elements ?? []) as any[];
@@ -434,7 +435,7 @@ export async function diagnoseOsm(city: string) {
   if (!box) return steps;
 
   const bbox = `${box.south},${box.west},${box.north},${box.east}`;
-  const query = `[out:json][timeout:20];\n(\nnode["amenity"="restaurant"](${bbox});\nway["amenity"="restaurant"](${bbox});\n);\nout center tags 200;`;
+  const query = `[out:json][timeout:20];\n(\nnode["amenity"="restaurant"](${bbox});\nway["amenity"="restaurant"](${bbox});\n);\nout center tags 120;`;
   for (const endpoint of OVERPASS_ENDPOINTS) {
     const started = Date.now();
     try {
