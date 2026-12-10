@@ -199,6 +199,80 @@ superAdmin.get('/super-admin/financial-stats', requireAuth, requireSuperAdmin, a
   });
 });
 
+/** Panelin genel bakış grafikleri: son 14 günün hareketi, plan dağılımı, en aktif işletmeler. */
+superAdmin.get('/super-admin/analytics', requireAuth, requireSuperAdmin, async (c) => {
+  const sql = getSql(c.env);
+
+  const daily = (await sql`
+    select
+      to_char(day::date, 'YYYY-MM-DD') as day,
+      (select count(*) from cafes where created_at::date = day::date)::int as cafes,
+      (select count(*) from orders where created_at::date = day::date)::int as orders,
+      (select coalesce(sum(total_amount), 0) from orders
+        where created_at::date = day::date and status = 'PAID') as revenue
+    from generate_series(current_date - interval '13 days', current_date, interval '1 day') as day
+    order by day asc
+  `) as any[];
+
+  const totals = (await sql`
+    select
+      (select count(*) from orders where created_at >= current_date)::int as orders_today,
+      (select coalesce(sum(total_amount), 0) from orders
+        where status = 'PAID' and created_at >= current_date) as revenue_today,
+      (select count(*) from orders where created_at >= now() - interval '7 days')::int as orders_7d,
+      (select count(*) from cafes where created_at >= now() - interval '7 days')::int as new_cafes_7d,
+      (select count(*) from cafes where created_at >= now() - interval '30 days')::int as new_cafes_30d,
+      (select count(*) from customers)::int as total_customers,
+      (select count(*) from cafe_admins where is_active = true)::int as active_admins,
+      (select count(*) from cafes where plan = 'trial' and is_active = true)::int as trial_cafes,
+      (select count(*) from cafes where plan <> 'trial' and is_subscription_active = true)::int as paid_cafes
+  `) as any[];
+
+  const topCafes = (await sql`
+    select c.id, c.name,
+      count(o.id)::int as order_count,
+      coalesce(sum(o.total_amount) filter (where o.status = 'PAID'), 0) as revenue
+    from cafes c
+    left join orders o on o.cafe_id = c.id and o.created_at >= now() - interval '30 days'
+    group by c.id, c.name
+    having count(o.id) > 0
+    order by order_count desc
+    limit 5
+  `) as any[];
+
+  const recentCafes = (await sql`
+    select id, name, status, plan, created_at, city, district
+    from cafes order by created_at desc limit 6
+  `) as any[];
+
+  return c.json({
+    daily: daily.map((row) => ({
+      day: row.day,
+      cafes: Number(row.cafes ?? 0),
+      orders: Number(row.orders ?? 0),
+      revenue: Number(row.revenue ?? 0),
+    })),
+    totals: {
+      ordersToday: Number(totals[0]?.orders_today ?? 0),
+      revenueToday: Number(totals[0]?.revenue_today ?? 0),
+      orders7d: Number(totals[0]?.orders_7d ?? 0),
+      newCafes7d: Number(totals[0]?.new_cafes_7d ?? 0),
+      newCafes30d: Number(totals[0]?.new_cafes_30d ?? 0),
+      totalCustomers: Number(totals[0]?.total_customers ?? 0),
+      activeAdmins: Number(totals[0]?.active_admins ?? 0),
+      trialCafes: Number(totals[0]?.trial_cafes ?? 0),
+      paidCafes: Number(totals[0]?.paid_cafes ?? 0),
+    },
+    topCafes: topCafes.map((row) => ({
+      id: row.id,
+      name: row.name,
+      orderCount: Number(row.order_count ?? 0),
+      revenue: Number(row.revenue ?? 0),
+    })),
+    recentCafes: recentCafes.map((row) => camelize(row)),
+  });
+});
+
 superAdmin.patch('/super-admin/cafes/:id/:action{approve|reject}', requireAuth, requireSuperAdmin, async (c) => {
   const id = c.req.param('id');
   const approve = c.req.param('action') === 'approve';

@@ -21,6 +21,10 @@ export interface Env {
   /** Yönetim Telegram botu (webhook) yapılandırması. */
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_ADMIN_ID?: string;
+  /** Virgül/boşlukla ayrılmış ek yönetici ID'leri (isteğe bağlı). */
+  TELEGRAM_ADMIN_IDS?: string;
+  /** Yetkisiz kullanıcılara yanıt yazılsın mı? Varsayılan: hayır (sessiz). */
+  TELEGRAM_DENY_REPLY?: string;
   TELEGRAM_WEBHOOK_SECRET?: string;
   CORS_ORIGINS?: string;
   /** Cloudflare Email Routing (Cafe Maili) */

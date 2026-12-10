@@ -1407,3 +1407,12 @@
   .stf-stat:nth-child(2n) { border-right:0; }
   .stf-tab { flex:1 1 46%; justify-content:center; }
 }
+
+/* Yatay kaydırılan sekme/panel şeritlerinde kaydırma çubuğunu gizler. */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}

@@ -1,0 +1,92 @@
+name: Telegram admin sync
+
+# Yönetim botunun yetkili Telegram ID'sini Worker sırrına yazar.
+# Kullanım:
+#   1) Depo → Settings → Secrets and variables → Actions → New repository secret
+#      Ad: TELEGRAM_ADMIN_ID   Değer: 2099206119
+#   2) Actions → "Telegram admin sync" → Run workflow
+# Alternatif: Run workflow ekranındaki admin_id alanına ID'yi elle girin.
+#
+# Birden fazla yönetici için değeri virgülle ayırın: "2099206119,123456789"
+
+on:
+  workflow_dispatch:
+    inputs:
+      admin_id:
+        description: "Yönetici Telegram ID (boşsa depo sırrı TELEGRAM_ADMIN_ID kullanılır)"
+        required: false
+        default: ""
+  push:
+    branches: [master]
+    paths:
+      - ".github/workflows/telegram-admin-sync.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: TELEGRAM_ADMIN_ID sırrını Worker'a yaz
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "380e22072cf91cada3d6ab1c431a1f83"
+          INPUT_ADMIN_ID: ${{ inputs.admin_id }}
+          REPO_ADMIN_ID: ${{ secrets.TELEGRAM_ADMIN_ID }}
+        run: |
+          set -euo pipefail
+          VALUE="${INPUT_ADMIN_ID:-${REPO_ADMIN_ID:-}}"
+          # Boşluk, tırnak ve "+" karakterlerini temizle, sadece rakam ve virgül bırak.
+          VALUE="$(printf '%s' "$VALUE" | tr -d ' \"+ ' | tr ';' ',')"
+          if [ -z "$VALUE" ]; then
+            echo "::error::TELEGRAM_ADMIN_ID boş. Depo sırrını tanımlayın ya da admin_id alanını doldurun."
+            exit 1
+          fi
+          if ! printf '%s' "$VALUE" | grep -Eq '^[0-9]+(,[0-9]+)*$'; then
+            echo "::error::Geçersiz ID formatı: $VALUE (beklenen: 2099206119 veya 2099206119,123456789)"
+            exit 1
+          fi
+          echo "Yazılacak yönetici ID sayısı: $(printf '%s' "$VALUE" | tr ',' '\n' | wc -l)"
+          printf '%s' "$VALUE" | npx wrangler secret put TELEGRAM_ADMIN_ID
+
+  verify:
+    needs: sync
+    runs-on: ubuntu-latest
+    steps:
+      - name: Webhook ve yönetici durumunu doğrula
+        env:
+          SETUP_KEY: ${{ secrets.SUPER_ADMIN_REGISTER_KEY }}
+        run: |
+          if [ -z "${SETUP_KEY:-}" ]; then
+            echo "SUPER_ADMIN_REGISTER_KEY tanımlı değil, doğrulama atlandı."
+            exit 0
+          fi
+          curl -sS --get "https://api.qrders.com.tr/telegram/status" \
+            --data-urlencode "key=$SETUP_KEY" | tee status.json
+          echo
+          python3 - <<'EOF'
+          import json
+          data = json.load(open('status.json'))
+          admin = data.get('admin', {})
+          diag = data.get('diagnostics', {})
+          print('admin.configured:', admin.get('configured'))
+          print('admin.ids:', admin.get('ids'))
+          print('webhook.url:', diag.get('url'))
+          print('webhook.lastErrorMessage:', diag.get('lastErrorMessage'))
+          if not admin.get('configured'):
+              raise SystemExit('TELEGRAM_ADMIN_ID hâlâ tanımlı değil!')
+          EOF

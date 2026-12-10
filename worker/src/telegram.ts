@@ -66,12 +66,40 @@ const HELP = [
   '/stats - Sistem istatistikleri',
   '/settings - Sistem ayarları',
   '/maintenance - Bakım modu',
+  '/diag - Bot ve webhook teşhisi',
+  '/id - Telegram ID\'nizi gösterir',
   '/cancel - İşlemi iptal et',
 ].join('\n');
 
-function adminId(env: Env): string {
-  return String(env.TELEGRAM_ADMIN_ID || '').trim();
+/**
+ * Yetkili Telegram ID listesi. TELEGRAM_ADMIN_ID tek ID tutar; birden fazla
+ * yönetici için virgül/boşlukla ayrılmış değer ya da TELEGRAM_ADMIN_IDS
+ * kullanılabilir. Değerler tırnak, boşluk ve "+" karakterlerinden arındırılır;
+ * böylece secret paneline yanlışlıkla yapıştırılan " 2099206119 " gibi
+ * değerler de eşleşir.
+ */
+function adminIds(env: Env): string[] {
+  const raw = `${env.TELEGRAM_ADMIN_ID ?? ''} ${env.TELEGRAM_ADMIN_IDS ?? ''}`;
+  const ids = raw
+    .split(/[\s,;]+/)
+    .map((value) => value.replace(/[^0-9]/g, ''))
+    .filter(Boolean);
+  return [...new Set(ids)];
 }
+
+function isAdmin(env: Env, userId: number | string): boolean {
+  const id = String(userId).replace(/[^0-9]/g, '');
+  return Boolean(id) && adminIds(env).includes(id);
+}
+
+const SETUP_HINT = [
+  '⚠️ Bot yapılandırması eksik: <b>TELEGRAM_ADMIN_ID</b> tanımlı değil.',
+  '',
+  'Kurulum:',
+  '1. Bu hesabın ID\'sini öğrenmek için /id yazın.',
+  '2. Depoya TELEGRAM_ADMIN_ID sırrını ekleyin.',
+  '3. GitHub Actions → "Telegram admin sync" işini çalıştırın.',
+].join('\n');
 
 /** Telegram gizli anahtarı yalnızca A-Z a-z 0-9 _ - kabul eder. */
 function hookSecret(env: Env): string {
@@ -259,6 +287,27 @@ async function handleCommand(env: Env, sql: any, chatId: number, userId: number,
 
   if (command === '/start' || command === '/help') {
     await reply(env, chatId, HELP);
+    return;
+  }
+
+  if (command === '/diag') {
+    const info = await tg(env, 'getWebhookInfo', {});
+    const hook = info?.result ?? {};
+    await reply(
+      env,
+      chatId,
+      [
+        '<b>Teşhis</b>',
+        `Yetkili ID sayısı: ${adminIds(env).length}`,
+        `Sizin ID: <code>${escapeHtml(String(userId))}</code>`,
+        `Webhook: ${escapeHtml(String(hook.url || '-'))}`,
+        `Bekleyen güncelleme: ${hook.pending_update_count ?? 0}`,
+        `Son hata: ${escapeHtml(String(hook.last_error_message || '-'))}`,
+        hook.last_error_date ? `Hata zamanı: ${new Date(hook.last_error_date * 1000).toLocaleString('tr-TR')}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    );
     return;
   }
 
@@ -584,14 +633,38 @@ telegram.post('/telegram/webhook', async (c) => {
   const update = (await c.req.json().catch(() => null)) as TgUpdate | null;
   if (!update) return c.json({ ok: true });
 
-  const allowed = adminId(c.env);
   const sql = getSql(c.env);
+  const configured = adminIds(c.env);
 
   try {
+    // /id komutu yetki kontrolünden önce yanıtlanır: yönetici kendi ID'sini
+    // görüp TELEGRAM_ADMIN_ID sırrını doğru girebilsin.
+    const earlyMessage = update.message;
+    const earlyText = (earlyMessage?.text || '').trim().toLowerCase().replace(/@.*$/, '');
+    if (earlyMessage && earlyText === '/id') {
+      const id = String(earlyMessage.from?.id ?? '');
+      await reply(
+        c.env,
+        earlyMessage.chat.id,
+        `<b>Telegram ID</b>\n<code>${escapeHtml(id)}</code>\n\nBu değeri TELEGRAM_ADMIN_ID olarak kaydedin.`,
+      );
+      return c.json({ ok: true });
+    }
+
+    // Yönetici ID'si hiç tanımlı değilse her isteğe kurulum uyarısı dön;
+    // aksi halde bot tamamen sessiz kalıp sorun anlaşılmıyordu.
+    if (!configured.length) {
+      console.error('telegram webhook: TELEGRAM_ADMIN_ID tanımlı değil — tüm komutlar reddediliyor');
+      const chatId = update.message?.chat.id ?? update.callback_query?.message?.chat.id;
+      if (chatId) await reply(c.env, chatId, SETUP_HINT);
+      return c.json({ ok: true });
+    }
+
     if (update.callback_query) {
       const from = update.callback_query.from;
       const message = update.callback_query.message;
-      if (!message || String(from.id) !== allowed) {
+      if (!message || !isAdmin(c.env, from.id)) {
+        console.warn('telegram callback: yetkisiz kullanıcı', from.id);
         return c.json({ ok: true });
       }
       await handleCallback(
@@ -608,8 +681,12 @@ telegram.post('/telegram/webhook', async (c) => {
 
     const message = update.message;
     if (!message || !message.text) return c.json({ ok: true });
-    if (String(message.from?.id ?? '') !== allowed) {
-      await reply(c.env, message.chat.id, 'Bu botu kullanma yetkiniz yok.');
+    if (!isAdmin(c.env, message.from?.id ?? '')) {
+      // Yetkisiz kullanıcılar varsayılan olarak sessizce yok sayılır.
+      console.warn('telegram: yetkisiz kullanıcı', message.from?.id, 'yönetici listesi:', configured.join(','));
+      if (String(c.env.TELEGRAM_DENY_REPLY || '').toLowerCase() === 'true') {
+        await reply(c.env, message.chat.id, 'Bu botu kullanma yetkiniz yok.');
+      }
       return c.json({ ok: true });
     }
     await handleText(c.env, sql, message.chat.id, message.from!.id, message.text);
@@ -649,7 +726,29 @@ telegram.get('/telegram/status', async (c) => {
   if (!expected || key !== expected) return c.json({ message: 'Yetkisiz' }, 401);
   const info = await tg(c.env, 'getWebhookInfo', {});
   const me = await tg(c.env, 'getMe', {});
-  return c.json({ bot: me?.result ?? null, webhook: info?.result ?? null });
+  const ids = adminIds(c.env);
+  const hook = info?.result ?? null;
+  return c.json({
+    bot: me?.result ?? null,
+    webhook: hook,
+    // Teşhis için: ID tanımlı mı, kaç yönetici var, Telegram son hatası ne?
+    admin: {
+      configured: ids.length > 0,
+      count: ids.length,
+      ids,
+      hint: ids.length
+        ? null
+        : 'TELEGRAM_ADMIN_ID tanımlı değil. Depoya sırrı ekleyip "Telegram admin sync" işini çalıştırın.',
+    },
+    diagnostics: {
+      botTokenPresent: Boolean(c.env.TELEGRAM_BOT_TOKEN),
+      webhookSecretPresent: Boolean(hookSecret(c.env)),
+      lastErrorMessage: hook?.last_error_message ?? null,
+      lastErrorDate: hook?.last_error_date ?? null,
+      pendingUpdateCount: hook?.pending_update_count ?? null,
+      url: hook?.url ?? null,
+    },
+  });
 });
 
 export default telegram;
