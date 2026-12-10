@@ -143,7 +143,9 @@ export async function runDiscovery(
     let created = 0;
     let updated = 0;
     let enriched = 0;
-    const enrichLimit = options.enrichLimit ?? 20;
+    const enrichLimit = options.enrichLimit ?? 6;
+    // Zenginleştirme dış sitelere bağlanır; toplam süreyi sınırlamak için bütçe tutulur.
+    const enrichDeadline = started + 22000;
     const ids: string[] = [];
 
     for (const candidate of candidates) {
@@ -156,9 +158,15 @@ export async function runDiscovery(
       if (saved.inserted) created += 1;
       else updated += 1;
 
-      if (options.enrich && candidate.website && !candidate.email && enriched < enrichLimit) {
-        const enrichment = await enrichWebsite(candidate.website);
-        if (enrichment.emails.length || enrichment.instagram || enrichment.websiteStatus) {
+      if (
+        options.enrich &&
+        candidate.website &&
+        !candidate.email &&
+        enriched < enrichLimit &&
+        Date.now() < enrichDeadline
+      ) {
+        const enrichment = await enrichWebsite(candidate.website).catch(() => null);
+        if (enrichment && (enrichment.emails.length || enrichment.instagram || enrichment.websiteStatus)) {
           await sql`
             update lead_businesses set
               email = coalesce(email, ${enrichment.emails[0] ?? null}),
