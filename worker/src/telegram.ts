@@ -73,8 +73,13 @@ function adminId(env: Env): string {
   return String(env.TELEGRAM_ADMIN_ID || '').trim();
 }
 
+/** Telegram gizli anahtarı yalnızca A-Z a-z 0-9 _ - kabul eder. */
+function hookSecret(env: Env): string {
+  return String(env.TELEGRAM_WEBHOOK_SECRET || '').replace(/[^A-Za-z0-9_-]/g, '');
+}
+
 async function tg(env: Env, method: string, payload: Record<string, unknown>) {
-  const token = env.TELEGRAM_BOT_TOKEN;
+  const token = String(env.TELEGRAM_BOT_TOKEN || '').trim();
   if (!token) throw new HttpError(503, 'Telegram botu yapılandırılmamış.');
   const res = await fetch(`${TELEGRAM_API}/bot${token}/${method}`, {
     method: 'POST',
@@ -566,7 +571,7 @@ async function handleCallback(
 const telegram = new Hono<AppEnv>();
 
 telegram.post('/telegram/webhook', async (c) => {
-  const expected = String(c.env.TELEGRAM_WEBHOOK_SECRET || '').trim();
+  const expected = hookSecret(c.env);
   if (expected) {
     const provided = c.req.header('x-telegram-bot-api-secret-token') || '';
     if (provided !== expected) return c.json({ ok: false }, 401);
@@ -622,7 +627,7 @@ telegram.get('/telegram/setup', async (c) => {
 
   const base = new URL(c.req.url).origin;
   const hookUrl = c.req.query('url') || `${base}/telegram/webhook`;
-  const secret = String(c.env.TELEGRAM_WEBHOOK_SECRET || '');
+  const secret = hookSecret(c.env);
   const res = await tg(c.env, 'setWebhook', {
     url: hookUrl,
     ...(secret ? { secret_token: secret } : {}),
