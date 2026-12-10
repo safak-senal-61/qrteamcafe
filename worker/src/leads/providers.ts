@@ -1,6 +1,7 @@
 import type { Env } from '../env';
 import type { BusinessCandidate, DiscoveryParams } from './types';
 import { HttpError } from '../env';
+import { callPlaces } from '../places/client';
 
 /**
  * Sağlayıcı soyutlaması: yeni bir veri kaynağı eklemek için yalnızca
@@ -11,12 +12,24 @@ import { HttpError } from '../env';
  * - `places`    : Google Places API (New) Text Search (GOOGLE_PLACES_API_KEY).
  */
 
+/**
+ * Sağlayıcı çağrısına taşınan bağlam. Google Places yönetilen anahtar ve kota
+ * korumasından geçtiği için veritabanına ihtiyaç duyar; diğer sağlayıcılar
+ * bağlamı yok sayar.
+ */
+export interface ProviderContext {
+  sql?: any;
+  /** Panelden çözülen etkin anahtar (yoksa ortam yedeği). */
+  placesKey?: string | null;
+  actor?: string | null;
+}
+
 export interface BusinessProvider {
   id: string;
   label: string;
   requiresKey: boolean;
   isConfigured(env: Env): boolean;
-  search(env: Env, params: DiscoveryParams): Promise<BusinessCandidate[]>;
+  search(env: Env, params: DiscoveryParams, ctx?: ProviderContext): Promise<BusinessCandidate[]>;
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -364,30 +377,40 @@ const outscraperProvider: BusinessProvider = {
 
 /* ——— Google Places API (New) ——— */
 
-const PLACES_FIELD_MASK = [
+/**
+ * Alan maskesi hazır ayarları. Her alan farklı bir fiyat kademesi tetikler:
+ * - `basic`  : Pro (ad, adres, web sitesi, konum, tür)
+ * - `contact`: Enterprise (telefon dahil)
+ * - `full`   : Enterprise + Atmosphere (puan, yorum sayısı, çalışma saatleri)
+ * Yalnızca gereken alanlar istenir; maliyet ve SKU tüketimi buna göre düşer.
+ */
+const MASK_BASIC = [
   'places.id',
   'places.displayName',
   'places.formattedAddress',
-  'places.nationalPhoneNumber',
-  'places.internationalPhoneNumber',
   'places.websiteUri',
-  'places.rating',
-  'places.userRatingCount',
-  'places.primaryTypeDisplayName',
   'places.googleMapsUri',
-  'places.regularOpeningHours',
-  'places.businessStatus',
   'places.location',
+  'places.primaryTypeDisplayName',
+  'places.businessStatus',
   'places.addressComponents',
   'nextPageToken',
-].join(',');
+];
+
+const MASK_CONTACT = [...MASK_BASIC, 'places.nationalPhoneNumber', 'places.internationalPhoneNumber'];
+
+const PLACES_FIELD_MASK = [...MASK_CONTACT, 'places.rating', 'places.userRatingCount', 'places.regularOpeningHours'].join(',');
 
 const placesProvider: BusinessProvider = {
   id: 'places',
   label: 'Google Places API',
   requiresKey: true,
   isConfigured: (env) => Boolean(env.GOOGLE_PLACES_API_KEY),
-  async search(env, params) {
+  async search(env, params, ctx) {
+    if (!ctx?.sql) {
+      throw new HttpError(500, 'Google Places sağlayıcısı için veritabanı bağlamı gerekli.', 'PLACES_CONTEXT_MISSING');
+    }
+
     const textQuery = [
       params.keyword || params.category || 'restaurant',
       params.district,
@@ -400,6 +423,7 @@ const placesProvider: BusinessProvider = {
     const results: BusinessCandidate[] = [];
     let pageToken: string | undefined;
 
+    // Sayfa başına bir istek; önbellek anahtarı sorgu + sayfa + alan maskesidir.
     while (results.length < limit) {
       const body: Record<string, unknown> = {
         textQuery,
@@ -408,16 +432,19 @@ const placesProvider: BusinessProvider = {
         maxResultCount: 20,
       };
       if (pageToken) body.pageToken = pageToken;
-      const res = await fetchWithRetry('https://places.googleapis.com/v1/places:searchText', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Goog-Api-Key': String(env.GOOGLE_PLACES_API_KEY),
-          'X-Goog-FieldMask': PLACES_FIELD_MASK,
-        },
-        body: JSON.stringify(body),
+
+      const cacheKey = `places:searchText:${PLACES_FIELD_MASK}:${textQuery}:${pageToken ?? '1'}`;
+      const { data: payload } = await callPlaces<any>(env, {
+        sql: ctx.sql,
+        method: 'searchText',
+        path: '/v1/places:searchText',
+        body,
+        fieldMask: PLACES_FIELD_MASK,
+        cacheKey,
+        actor: ctx.actor,
+        apiKeyOverride: ctx.placesKey,
       });
-      const payload = (await res.json().catch(() => null)) as any;
+
       const places = (payload?.places ?? []) as any[];
       for (const place of places) {
         const component = (type: string) =>
@@ -462,12 +489,14 @@ const placesProvider: BusinessProvider = {
 
 export const PROVIDERS: BusinessProvider[] = [outscraperProvider, placesProvider, osmProvider];
 
-export function providerStatus(env: Env) {
+export function providerStatus(env: Env, overrides: { places?: boolean } = {}) {
   return PROVIDERS.map((provider) => ({
     id: provider.id,
     label: provider.label,
     requiresKey: provider.requiresKey,
-    configured: provider.isConfigured(env),
+    configured: provider.id === 'places' && overrides.places !== undefined
+      ? overrides.places
+      : provider.isConfigured(env),
   }));
 }
 

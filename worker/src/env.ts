@@ -28,7 +28,14 @@ export interface Env {
   TELEGRAM_WEBHOOK_SECRET?: string;
   /** Lead Generation: sağlayıcı anahtarları ve varsayılan sağlayıcı. */
   OUTSCRAPER_API_KEY?: string;
+  /**
+   * Google Places anahtarı için ortam yedeği. Panelden girilen anahtar
+   * önceliklidir; bu değişken yalnızca panel boşken kullanılır ve hiçbir
+   * yanıtta gösterilmez.
+   */
   GOOGLE_PLACES_API_KEY?: string;
+  /** Panelden girilen Google Places anahtarını şifrelemek için kullanılan sır. */
+  PLACES_ENCRYPTION_SECRET?: string;
   LEADS_PROVIDER?: string;
   CORS_ORIGINS?: string;
   /** Cloudflare Email Routing (Cafe Maili) */

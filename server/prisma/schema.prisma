@@ -400,3 +400,91 @@ model Announcement {
 
   @@map("announcements")
 }
+
+// ——— Google Places entegrasyonu ve kota koruması ———
+
+model GooglePlacesConfig {
+  id                Int       @id @default(1)
+  apiKeyEncrypted   String?   @map("api_key_encrypted")
+  apiKeyLast4       String?   @map("api_key_last4")
+  apiKeyFingerprint String?   @map("api_key_fingerprint")
+  keyAddedAt        DateTime? @map("key_added_at")
+  enabled           Boolean   @default(true)
+  status            String    @default("NOT_CONFIGURED")
+  lastTestAt        DateTime? @map("last_test_at")
+  lastTestOk        Boolean?  @map("last_test_ok")
+  lastTestMessage   String?   @map("last_test_message")
+  lastTestSku       String?   @map("last_test_sku")
+  lastSuccessTestAt DateTime? @map("last_success_test_at")
+  version           Int       @default(1)
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+  updatedBy         String?   @map("updated_by")
+
+  @@map("google_places_config")
+}
+
+model GooglePlacesSettings {
+  id                    Int       @id @default(1)
+  monthlyLimit          Int       @default(4991) @map("monthly_limit")
+  warningThreshold      Int       @default(4500) @map("warning_threshold")
+  criticalThreshold     Int       @default(4900) @map("critical_threshold")
+  hardStop              Int       @default(4991) @map("hard_stop")
+  dailyLimit            Int       @default(160) @map("daily_limit")
+  dailyWarningThreshold Int       @default(140) @map("daily_warning_threshold")
+  autoBlock             Boolean   @default(true) @map("auto_block")
+  timezone              String    @default("Europe/Istanbul")
+  skuLimits             Json      @default("{}") @map("sku_limits")
+  manualResetAt         DateTime? @map("manual_reset_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+  updatedBy             String?   @map("updated_by")
+
+  @@map("google_places_settings")
+}
+
+model GooglePlacesUsage {
+  id          BigInt    @id @default(autoincrement())
+  requestId   String    @map("request_id")
+  method      String
+  sku         String
+  status      String    @default("RESERVED")
+  billable    Boolean   @default(true)
+  httpStatus  Int?      @map("http_status")
+  costUsd     Decimal   @default(0) @map("cost_usd") @db.Decimal(12, 6)
+  cached      Boolean   @default(false)
+  durationMs  Int?      @map("duration_ms")
+  error       String?
+  day         DateTime  @db.Date
+  month       String
+  actor       String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+  completedAt DateTime? @map("completed_at")
+
+  @@index([month])
+  @@index([day])
+  @@index([createdAt])
+  @@map("google_places_usage")
+}
+
+model GooglePlacesCache {
+  cacheKey  String   @id @map("cache_key")
+  method    String
+  sku       String
+  payload   Json
+  hits      Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  expiresAt DateTime @map("expires_at")
+
+  @@index([expiresAt])
+  @@map("google_places_cache")
+}
+
+model GooglePlacesAudit {
+  id        BigInt   @id @default(autoincrement())
+  action    String
+  actor     String?
+  detail    Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("google_places_audit")
+}

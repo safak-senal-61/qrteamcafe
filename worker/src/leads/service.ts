@@ -5,6 +5,7 @@ import { ensureLeadSchema } from './schema';
 import { computeScore, loadScoringRules } from './scoring';
 import { enrichWebsite } from './enrich';
 import { resolveProvider } from './providers';
+import { getPlacesConfig } from '../places/store';
 import { buildLeadEmail, CONTACT } from './templates';
 import type { BusinessCandidate, DiscoveryParams } from './types';
 
@@ -129,7 +130,18 @@ export async function runDiscovery(
   options: { actor?: string; enrich?: boolean; isDemo?: boolean; enrichLimit?: number } = {},
 ): Promise<DiscoveryResult> {
   await ensureLeadSchema(sql);
-  const provider = resolveProvider(env, params.provider);
+
+  // Google Places anahtarı panelden yönetilir; anahtar yoksa/silinmişse veya
+  // entegrasyon kapalıysa sağlayıcı listesinden düşer ve keşif OSM'e kayar.
+  const placesConfig = await getPlacesConfig(env, sql).catch(() => null);
+  const placesKey = placesConfig
+    ? placesConfig.configured && placesConfig.enabled && placesConfig.status !== 'INVALID'
+      ? placesConfig.apiKey
+      : null
+    : env.GOOGLE_PLACES_API_KEY ?? null;
+  const providerEnv: Env = placesKey ? { ...env, GOOGLE_PLACES_API_KEY: placesKey } : { ...env, GOOGLE_PLACES_API_KEY: undefined };
+
+  const provider = resolveProvider(providerEnv, params.provider);
   const started = Date.now();
   const searchId = crypto.randomUUID();
 
@@ -139,7 +151,11 @@ export async function runDiscovery(
   `;
 
   try {
-    const candidates = await provider.search(env, params);
+    const candidates = await provider.search(providerEnv, params, {
+      sql,
+      placesKey,
+      actor: options.actor ?? null,
+    });
     const rules = await loadScoringRules(sql);
 
     // Skorlar tek seferde hesaplanır; veritabanına toplu yazılır (alt istek sayısı düşük kalır).

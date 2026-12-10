@@ -5,6 +5,7 @@ import { HttpError, type AppEnv } from '../env';
 import { ensureLeadSchema, DEFAULT_SCORING_RULES } from '../leads/schema';
 import { loadScoringRules } from '../leads/scoring';
 import { diagnoseOsm, providerStatus } from '../leads/providers';
+import { getPlacesConfig } from '../places/store';
 import {
   addNote,
   bulkUpdate,
@@ -31,6 +32,15 @@ const number = (value: string | undefined) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : undefined;
 };
+
+/** Sağlayıcı durumu: Google Places için paneldeki etkin anahtar esas alınır. */
+async function providersFor(env: any, sql: any) {
+  const config = await getPlacesConfig(env, sql).catch(() => null);
+  const places = config
+    ? config.configured && config.enabled && config.status !== 'INVALID'
+    : Boolean(env.GOOGLE_PLACES_API_KEY);
+  return providerStatus(env, { places });
+}
 
 function keyMatches(provided: string | undefined, expected: string | undefined): boolean {
   if (!provided || !expected) return false;
@@ -87,7 +97,13 @@ leads.get('/leads-admin/diag', async (c) => {
     }
   }
   const stats = await leadStats(getSql(c.env));
-  return c.json({ city, providers: providerStatus(c.env), steps, runResult, stats });
+  return c.json({
+    city,
+    providers: await providersFor(c.env, getSql(c.env)),
+    steps,
+    runResult,
+    stats,
+  });
 });
 
 leads.use('/leads/*', requireAuth, requireSuperAdmin);
@@ -105,7 +121,7 @@ leads.get('/leads/meta', async (c) => {
     select count(*)::int as total from lead_businesses where deleted_at is null
   `) as any[];
   return c.json({
-    providers: providerStatus(c.env),
+    providers: await providersFor(c.env, sql),
     categories: CATEGORY_LABELS,
     statuses: CRM_STATUSES,
     tiers: TIER_LABELS,

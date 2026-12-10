@@ -21,6 +21,7 @@ import {
   MapPin,
   MessageCircle,
   Phone,
+  PlugZap,
   Plus,
   RefreshCw,
   Search,
@@ -348,6 +349,9 @@ export default function LeadsPage() {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => router.push(`/${locale}/admin/super/settings/integrations/google-places`)}>
+              <PlugZap className="size-4" /> Google Places
+            </Button>
             <Button variant="outline" size="sm" onClick={() => setRulesOpen(true)}>
               <Settings2 className="size-4" /> Skor kuralları
             </Button>

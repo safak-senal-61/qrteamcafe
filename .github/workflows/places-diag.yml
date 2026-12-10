@@ -1,0 +1,26 @@
+name: Places Diag
+
+on:
+  workflow_dispatch:
+    inputs:
+      live:
+        description: 'Gerçek Google Places test isteği de gönderilsin mi? (1/0)'
+        required: false
+        default: '0'
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Durum
+        env:
+          KEY: ${{ secrets.SUPER_ADMIN_REGISTER_KEY }}
+        run: |
+          curl -sS --max-time 60 "https://api.qrders.com.tr/places-admin/status?key=${KEY}" -o status.json -w "HTTP %{http_code}\n"
+          python3 -m json.tool status.json || cat status.json
+      - name: Teşhis
+        env:
+          KEY: ${{ secrets.SUPER_ADMIN_REGISTER_KEY }}
+        run: |
+          curl -sS --max-time 120 "https://api.qrders.com.tr/places-admin/selftest?key=${KEY}&live=${{ inputs.live }}" -o selftest.json -w "HTTP %{http_code}\n"
+          python3 -m json.tool selftest.json || cat selftest.json

@@ -28,6 +28,7 @@ import {
   Megaphone,
   MessageCircle,
   Phone,
+  PlugZap,
   Power,
   RefreshCw,
   Search,
@@ -674,6 +675,16 @@ export default function SuperAdminDashboard() {
             >
               <Target className="h-4 w-4" />
               <span className="ml-1.5 hidden lg:inline">Fırsatlar</span>
+            </Button>
+
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => router.push('/admin/super/settings/integrations/google-places')}
+              className="h-9 rounded-full px-2.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <PlugZap className="h-4 w-4" />
+              <span className="ml-1.5 hidden lg:inline">Entegrasyonlar</span>
             </Button>
 
             <Button
