@@ -110,3 +110,23 @@ GitHub Actions üzerinden: `Perf Diag` iş akışı (`gh workflow run perf-diag.
 - `/uploads/:id` görsellerinin önbelleği silinmez; görsel güncellenmiyorsa sorun yok.
 - `system-status` 60 sn önbelleklenir; bakım modu değişikliği en geç 60 sn içinde
   görünür (yazma anında bellek önbelleği temizlenir, diğer POP'lar TTL bekler).
+
+## 7. Kaba kuvvet koruması (`/auth/*`)
+
+`/auth/login`, `/auth/register`, `/auth/forgot-password`, `/auth/reset-password`,
+`/auth/verify-email` ve `/auth/telegram-login` POST istekleri IP + uç nokta
+başına dakikada 10 denemeyle sınırlıdır. Sınır aşılırsa `429` ve `Retry-After`
+döner.
+
+Sayaç `RateLimiter` Durable Object'inde (SQLite) tutulur. Workers Rate Limiting
+bağlaması denendi ancak ücretsiz planda sayaçları istekler arasında paylaşılmıyor
+(yalnızca aynı isolate içinde birikiyor), bu yüzden Durable Object'e geçildi.
+Doğrulama: `GET /diag/ratelimit?key=...&n=12` (10 izin, 2 engel).
+
+## 8. Cloudflare panel ayarları
+
+- Worker `qrders-api` için Smart Placement açık (`worker/wrangler.toml`).
+- `/_next/static/*` Cloudflare'de `HIT` dönüyor; tarayıcı önbelleği için
+  `Cache-Control` başlığının `immutable`'a çekilmesi bir Cache Rule gerektirir
+  (Zone → Cache Rules → Edit yetkisi).
+- Tiered Cache bu bölgede (Free plan) düzenlenemiyor; Argo gerekiyor.
