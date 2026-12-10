@@ -47,7 +47,3 @@ crons = ["*/5 * * * *"]
 #   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ZONE_ID, CLOUDFLARE_ACCOUNT_ID (Cafe Maili)
 # Değişkenler:
 #   CORS_ORIGINS, EMAIL_DOMAIN
-
-# Keşif + zenginleştirme çok sayıda dış istek ve DB sorgusu yapar.
-[limits]
-subrequests = 1000

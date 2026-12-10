@@ -140,50 +140,143 @@ export async function runDiscovery(
 
   try {
     const candidates = await provider.search(env, params);
-    let created = 0;
-    let updated = 0;
+    const rules = await loadScoringRules(sql);
+
+    // Skorlar tek seferde hesaplanır; veritabanına toplu yazılır (alt istek sayısı düşük kalır).
+    const payload = candidates.map((candidate) => {
+      const scored = computeScore(
+        {
+          rating: candidate.rating,
+          reviewCount: candidate.reviewCount,
+          website: candidate.website,
+          email: candidate.email,
+          phone: candidate.phone,
+          instagram: candidate.instagram,
+        },
+        rules,
+      );
+      return {
+        dedupe_key: dedupeKey(candidate),
+        provider: candidate.provider,
+        provider_id: candidate.providerId ?? null,
+        place_id: candidate.placeId ?? null,
+        name: candidate.name,
+        category: candidate.category ?? null,
+        phone: candidate.phone ?? null,
+        email: candidate.email ?? null,
+        website: candidate.website ?? null,
+        instagram: candidate.instagram ?? null,
+        facebook: candidate.facebook ?? null,
+        maps_url: candidate.mapsUrl ?? null,
+        address: candidate.address ?? null,
+        city: candidate.city ?? params.city ?? null,
+        district: candidate.district ?? params.district ?? null,
+        lat: candidate.lat ?? null,
+        lng: candidate.lng ?? null,
+        rating: candidate.rating ?? null,
+        review_count: candidate.reviewCount ?? null,
+        opening_hours: candidate.openingHours ?? null,
+        business_status: candidate.businessStatus ?? 'OPERATIONAL',
+        source_url: candidate.sourceUrl ?? null,
+        data_source: candidate.dataSource ?? candidate.provider,
+        score: scored.score,
+        tier: scored.tier,
+        is_demo: Boolean(options.isDemo),
+      };
+    });
+
+    const saved = (payload.length
+      ? await sql`
+          insert into lead_businesses (
+            id, dedupe_key, provider, provider_id, place_id, name, category, phone, email,
+            website, instagram, facebook, maps_url, address, city, district, lat, lng,
+            rating, review_count, opening_hours, business_status, source_url, data_source,
+            score, tier, collection_date, last_verified_at, is_demo, updated_at
+          )
+          select gen_random_uuid(), x.dedupe_key, x.provider, x.provider_id, x.place_id, x.name,
+            x.category, x.phone, x.email, x.website, x.instagram, x.facebook, x.maps_url,
+            x.address, x.city, x.district, x.lat, x.lng, x.rating, x.review_count,
+            x.opening_hours, x.business_status, x.source_url, x.data_source, x.score, x.tier,
+            now(), now(), x.is_demo, now()
+          from jsonb_to_recordset(${JSON.stringify(payload)}::jsonb) as x(
+            dedupe_key text, provider text, provider_id text, place_id text, name text,
+            category text, phone text, email text, website text, instagram text, facebook text,
+            maps_url text, address text, city text, district text, lat double precision,
+            lng double precision, rating double precision, review_count int, opening_hours jsonb,
+            business_status text, source_url text, data_source text, score int, tier text,
+            is_demo boolean
+          )
+          on conflict (dedupe_key) do update set
+            name = excluded.name,
+            category = coalesce(excluded.category, lead_businesses.category),
+            phone = coalesce(excluded.phone, lead_businesses.phone),
+            email = coalesce(excluded.email, lead_businesses.email),
+            website = coalesce(excluded.website, lead_businesses.website),
+            instagram = coalesce(excluded.instagram, lead_businesses.instagram),
+            facebook = coalesce(excluded.facebook, lead_businesses.facebook),
+            maps_url = coalesce(excluded.maps_url, lead_businesses.maps_url),
+            address = coalesce(excluded.address, lead_businesses.address),
+            city = coalesce(excluded.city, lead_businesses.city),
+            district = coalesce(excluded.district, lead_businesses.district),
+            lat = coalesce(excluded.lat, lead_businesses.lat),
+            lng = coalesce(excluded.lng, lead_businesses.lng),
+            rating = coalesce(excluded.rating, lead_businesses.rating),
+            review_count = greatest(coalesce(excluded.review_count, 0), coalesce(lead_businesses.review_count, 0)),
+            opening_hours = coalesce(excluded.opening_hours, lead_businesses.opening_hours),
+            business_status = coalesce(excluded.business_status, lead_businesses.business_status),
+            score = excluded.score,
+            tier = excluded.tier,
+            last_verified_at = now(),
+            updated_at = now()
+          returning id, (xmax = 0) as inserted, website, email, phone, instagram,
+            rating, review_count
+        `
+      : []) as any[];
+
+    const created = saved.filter((row) => Boolean(row.inserted)).length;
+    const updated = saved.length - created;
+
+    // Zenginleştirme: yalnızca web sitesi olup e-postası olmayan birkaç kayıt için,
+    // alt istek bütçesini aşmamak adına sınırlı sayıda ve zaman bütçesiyle çalışır.
     let enriched = 0;
-    const enrichLimit = options.enrichLimit ?? 6;
-    // Zenginleştirme dış sitelere bağlanır; toplam süreyi sınırlamak için bütçe tutulur.
-    const enrichDeadline = started + 22000;
-    const ids: string[] = [];
-
-    for (const candidate of candidates) {
-      const saved = await upsertCandidate(sql, candidate, {
-        city: params.city,
-        district: params.district,
-        isDemo: options.isDemo,
-      });
-      ids.push(saved.id);
-      if (saved.inserted) created += 1;
-      else updated += 1;
-
-      if (
-        options.enrich &&
-        candidate.website &&
-        !candidate.email &&
-        enriched < enrichLimit &&
-        Date.now() < enrichDeadline
-      ) {
-        const enrichment = await enrichWebsite(candidate.website).catch(() => null);
-        if (enrichment && (enrichment.emails.length || enrichment.instagram || enrichment.websiteStatus)) {
-          await sql`
-            update lead_businesses set
-              email = coalesce(email, ${enrichment.emails[0] ?? null}),
-              phone = coalesce(phone, ${enrichment.phones[0] ? '0' + enrichment.phones[0] : null}),
-              instagram = coalesce(instagram, ${enrichment.instagram ?? null}),
-              facebook = coalesce(facebook, ${enrichment.facebook ?? null}),
-              website_status = ${enrichment.websiteStatus},
-              source_url = ${enrichment.checkedUrls[0] ?? null},
-              last_verified_at = now(),
-              updated_at = now()
-            where id = ${saved.id}
-          `;
-          enriched += 1;
-        }
-        await sleep(120);
+    if (options.enrich) {
+      const enrichLimit = options.enrichLimit ?? 4;
+      const deadline = started + 20000;
+      const targets = saved.filter((row) => row.website && !row.email).slice(0, enrichLimit);
+      for (const target of targets) {
+        if (Date.now() > deadline) break;
+        const enrichment = await enrichWebsite(String(target.website)).catch(() => null);
+        if (!enrichment) continue;
+        if (!(enrichment.emails.length || enrichment.instagram || enrichment.websiteStatus)) continue;
+        const nextEmail = enrichment.emails[0] ?? null;
+        const scored = computeScore(
+          {
+            rating: target.rating,
+            reviewCount: target.review_count,
+            website: target.website,
+            websiteStatus: enrichment.websiteStatus,
+            email: nextEmail ?? target.email,
+            phone: target.phone ?? enrichment.phones[0] ?? null,
+            instagram: target.instagram ?? enrichment.instagram,
+          },
+          rules,
+        );
+        await sql`
+          update lead_businesses set
+            email = coalesce(email, ${nextEmail}),
+            phone = coalesce(phone, ${enrichment.phones[0] ? '0' + enrichment.phones[0] : null}),
+            instagram = coalesce(instagram, ${enrichment.instagram ?? null}),
+            facebook = coalesce(facebook, ${enrichment.facebook ?? null}),
+            website_status = ${enrichment.websiteStatus},
+            source_url = ${enrichment.checkedUrls[0] ?? null},
+            score = ${scored.score},
+            tier = ${scored.tier},
+            last_verified_at = now(),
+            updated_at = now()
+          where id = ${target.id}
+        `;
+        enriched += 1;
       }
-      await scoreAndStore(sql, saved.id);
     }
 
     const durationMs = Date.now() - started;
@@ -203,7 +296,7 @@ export async function runDiscovery(
       updated,
       enriched,
       durationMs,
-      ids,
+      ids: saved.map((row) => String(row.id)),
     };
   } catch (error) {
     await sql`
