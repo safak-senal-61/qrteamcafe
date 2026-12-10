@@ -162,6 +162,12 @@ export async function usageSummary(sql: any, days = 14): Promise<UsageSummary> {
   const settings = await getPlacesSettings(sql);
   const { day, month, nextDailyReset, nextMonthlyReset } = istanbulWindow();
   const resetAt = settings.manualResetAt;
+  // Tarih aritmetiği SQL yerine JS'te yapılır; sürücü parametreleri tamsayı
+  // olarak gönderdiğinde `date >= integer` hatası oluşuyordu.
+  const span = Math.max(1, Math.min(90, Math.trunc(days)));
+  const startDay = new Date(Date.parse(`${day}T00:00:00Z`) - (span - 1) * 86400000)
+    .toISOString()
+    .slice(0, 10);
 
   const [monthlyRows, dailyRows, cacheRows, dailySeriesRows, blockedRows, errorRows, lastRows] =
     (await Promise.all([
@@ -189,7 +195,7 @@ export async function usageSummary(sql: any, days = 14): Promise<UsageSummary> {
                count(*) filter (where billable)::int as requests,
                count(*) filter (where status = 'CACHE_HIT')::int as cache_hits
         from google_places_usage
-        where day >= (${day}::date - ${days - 1})
+        where day >= ${startDay}::date
         group by day order by day
       `,
       sql`
