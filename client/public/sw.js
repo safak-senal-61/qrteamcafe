@@ -1,6 +1,6 @@
 /* qrders service worker: yükleme (PWA), bildirim tıklaması ve hafif önbellek. */
-const CACHE = 'qrders-v1';
-const OFFLINE_URL = '/offline.html';
+const CACHE = 'qrders-v2';
+const OFFLINE_URL = '/offline';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -27,6 +27,12 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  // Sayfa gezinmelerinde ağ yoksa çevrimdışı sayfasına düş.
+  if (request.mode === 'navigate') {
+    event.respondWith(fetch(request).catch(() => caches.match(OFFLINE_URL)));
+    return;
+  }
+
   // API ve panel istekleri her zaman ağdan; önbellek yalnızca görseller için.
   if (!/\.(png|jpg|jpeg|webp|svg|avif|woff2?)$/i.test(url.pathname)) return;
 
