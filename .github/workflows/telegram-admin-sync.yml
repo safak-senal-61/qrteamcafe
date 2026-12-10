@@ -16,10 +16,6 @@ on:
         description: "Yönetici Telegram ID (boşsa depo sırrı TELEGRAM_ADMIN_ID kullanılır)"
         required: false
         default: ""
-  push:
-    branches: [master]
-    paths:
-      - ".github/workflows/telegram-admin-sync.yml"
 
 permissions:
   contents: read
@@ -60,7 +56,7 @@ jobs:
             echo "::error::Geçersiz ID formatı: $VALUE (beklenen: 2099206119 veya 2099206119,123456789)"
             exit 1
           fi
-          echo "Yazılacak yönetici ID sayısı: $(printf '%s' "$VALUE" | tr ',' '\n' | wc -l)"
+          echo "Yazılacak yönetici ID sayısı: $(printf '%s' "$VALUE" | tr ',' '\n' | grep -c .)"
           printf '%s' "$VALUE" | npx wrangler secret put TELEGRAM_ADMIN_ID
 
   verify:
