@@ -125,8 +125,19 @@ Doğrulama: `GET /diag/ratelimit?key=...&n=12` (10 izin, 2 engel).
 
 ## 8. Cloudflare panel ayarları
 
+Canlıda uygulanan ayarlar:
+
 - Worker `qrders-api` için Smart Placement açık (`worker/wrangler.toml`).
-- `/_next/static/*` Cloudflare'de `HIT` dönüyor; tarayıcı önbelleği için
-  `Cache-Control` başlığının `immutable`'a çekilmesi bir Cache Rule gerektirir
-  (Zone → Cache Rules → Edit yetkisi).
-- Tiered Cache bu bölgede (Free plan) düzenlenemiyor; Argo gerekiyor.
+- Cache Rules (bölge: `qrders.com.tr`):
+  - `/_next/static/*` → edge 1 yıl, tarayıcı 1 yıl.
+  - `/uploads/*` → edge 30 gün, tarayıcı 30 gün.
+- `client/public/_headers` ile statik varlıklara `immutable` başlığı verilir;
+  Workers Static Assets bu dosyayı derleme çıktısına kopyalar.
+- Tiered Cache bu bölgede (Free plan) düzenlenemiyor; Argo gerektiriyor.
+
+Doğrulama:
+
+```bash
+curl -sD - -o /dev/null https://qrders.com.tr/_next/static/chunks/<dosya>.js | grep -i cache-control
+curl -sD - -o /dev/null https://api.qrders.com.tr/uploads/<id> | grep -iE "cf-cache-status|age|cache-control"
+```
