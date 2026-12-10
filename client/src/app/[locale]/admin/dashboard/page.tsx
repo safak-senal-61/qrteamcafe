@@ -537,17 +537,23 @@ export default function DashboardPage() {
     // Check Pro Subscription first
     if (isSubscriptionActive && subscriptionEndsAt) {
       const end = new Date(subscriptionEndsAt);
-      const diffTime = Math.abs(end.getTime() - now.getTime());
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
-      
-      return {
-        type: 'PRO',
-        label: 'Pro Üyelik',
-        // 20 günden fazla varsa kart geri sayım yerine "Aktif" yazar; hatırlatma son 20 günde başlar.
-        daysLeft: diffDays,
-        color: 'bg-[#1c231e]',
-        icon: CreditCard
-      };
+      // Math.abs yerine yönlü fark: bitiş geçmişse negatif çıkar ve aşağıdaki
+      // deneme/süresi doldu kontrollerine düşer.
+      const diffDays = Math.max(
+        0,
+        Math.ceil((end.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
+      );
+
+      if (diffDays > 0) {
+        return {
+          type: 'PRO',
+          label: 'Pro Üyelik',
+          // 20 günden fazla varsa kart geri sayım yerine "Aktif" yazar; hatırlatma son 20 günde başlar.
+          daysLeft: diffDays,
+          color: 'bg-[#1c231e]',
+          icon: CreditCard
+        };
+      }
     }
 
     // Check Trial
@@ -577,6 +583,11 @@ export default function DashboardPage() {
   };
 
   const subStatus = getSubscriptionStatus();
+
+  // Abonelik şeridi yalnızca son 20 günde ve süresi dolduğunda görünür;
+  // süresi bol olan Pro üyelikte panelde hatırlatma kartı çıkmaz.
+  const showSubscriptionBanner =
+    !!subStatus && (subStatus.type !== 'PRO' || subStatus.daysLeft <= 20);
 
   // ——— Panel özetleri: yalnızca mevcut verilerden türetilir ———
   const hourlySeries = (() => {
@@ -727,7 +738,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Subscription Status Banner - Ultra Compact */}
-      {subStatus && (
+      {subStatus && showSubscriptionBanner && (
         <div className={`${subStatus.color} border border-black/10 text-white`}>
            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div className="flex items-center gap-3">
@@ -738,11 +749,7 @@ export default function DashboardPage() {
                     </span>
                     <span className="text-sm font-semibold">{subStatus.label}</span>
                     <span className="text-xs text-white/75">
-                       {subStatus.type === 'EXPIRED'
-                         ? 'Süre doldu'
-                         : subStatus.type === 'PRO' && subStatus.daysLeft > 20
-                           ? 'Aktif'
-                           : `${subStatus.daysLeft} gün kaldı`}
+                       {subStatus.type === 'EXPIRED' ? 'Süre doldu' : `${subStatus.daysLeft} gün kaldı`}
                     </span>
                  </div>
               </div>
