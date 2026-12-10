@@ -435,26 +435,54 @@ superAdmin.patch('/super-admin/cafes/:id/:action{approve|reject}', requireAuth, 
 superAdmin.post('/super-admin/cafes/:id/subscription', requireAuth, requireSuperAdmin, async (c) => {
   const id = c.req.param('id');
   const body = (await c.req.json().catch(() => null)) as Record<string, any> | null;
+  // Paket seçilebilir: trial, starter, pro (varsayılan) veya enterprise (API erişimli).
+  const requestedPlan = String(body?.plan ?? 'pro').toLowerCase();
+  const plan = (['trial', 'starter', 'pro', 'enterprise'] as const).includes(requestedPlan as any)
+    ? (requestedPlan as 'trial' | 'starter' | 'pro' | 'enterprise')
+    : 'pro';
   const months = Number(body?.months);
-  if (!Number.isInteger(months) || months < 1 || months > 60) {
+  // Süresiz: bitiş tarihi boş bırakılır, abonelik aktif kalır (yalnızca ücretli paketler).
+  const unlimited = body?.unlimited === true || body?.months === 'unlimited';
+  if (unlimited && plan === 'trial') {
+    throw new HttpError(400, 'Deneme paketi süresiz verilemez.');
+  }
+  if (!unlimited && (!Number.isInteger(months) || months < 1 || months > 60)) {
     throw new HttpError(400, 'Ay sayısı 1 ile 60 arasında olmalıdır.');
   }
-  // Paket seçilebilir: pro (varsayılan) veya enterprise.
-  const requestedPlan = String(body?.plan ?? 'pro').toLowerCase();
-  const plan = requestedPlan === 'enterprise' ? 'enterprise' : requestedPlan === 'starter' ? 'starter' : 'pro';
   const sql = getSql(c.env);
-  const rows = (await sql`
-    update cafes set
-      subscription_ends_at = (
-        case when is_subscription_active and subscription_ends_at > now()
-          then subscription_ends_at else now() end
-      ) + make_interval(months => ${months}::int),
-      is_subscription_active = true,
-      plan = ${plan},
-      updated_at = now()
-    where id = ${id}
-    returning *
-  `) as any[];
+
+  const rows = (plan === 'trial'
+    ? await sql`
+        update cafes set
+          plan = 'trial',
+          trial_ends_at = now() + make_interval(months => ${months}::int),
+          is_subscription_active = false,
+          updated_at = now()
+        where id = ${id}
+        returning *
+      `
+    : unlimited
+      ? await sql`
+          update cafes set
+            plan = ${plan},
+            is_subscription_active = true,
+            subscription_ends_at = null,
+            updated_at = now()
+          where id = ${id}
+          returning *
+        `
+      : await sql`
+          update cafes set
+            subscription_ends_at = (
+              case when is_subscription_active and subscription_ends_at > now()
+                then subscription_ends_at else now() end
+            ) + make_interval(months => ${months}::int),
+            is_subscription_active = true,
+            plan = ${plan},
+            updated_at = now()
+          where id = ${id}
+          returning *
+        `) as any[];
   if (!rows[0]) throw new HttpError(400, 'Cafe bulunamadı.');
   return c.json(camelize(rows[0]));
 });

@@ -69,6 +69,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { API_URL } from '@/lib/api';
+import { planName } from '@/lib/plans';
 import { RewardsManagement } from '@/components/admin/RewardsManagement';
 import { PricingManagement } from '@/components/admin/PricingManagement';
 import { IssueReportsList } from '@/components/admin/IssueReportsList';
@@ -225,8 +226,15 @@ export default function SuperAdminDashboard() {
   const [savingSettings, setSavingSettings] = useState(false);
   const [detailCafe, setDetailCafe] = useState<Cafe | null>(null);
 
-  const [subscriptionDialog, setSubscriptionDialog] = useState<{ open: boolean; cafeId: string; cafeName: string } | null>(null);
+  const [subscriptionDialog, setSubscriptionDialog] = useState<{
+    open: boolean;
+    cafeId: string;
+    cafeName: string;
+    plan?: string;
+  } | null>(null);
   const [extensionMonths, setExtensionMonths] = useState(1);
+  const [extensionPlan, setExtensionPlan] = useState<'trial' | 'starter' | 'pro' | 'enterprise'>('pro');
+  const [extensionUnlimited, setExtensionUnlimited] = useState(false);
   const [extendingSubscription, setExtendingSubscription] = useState(false);
 
   const [isAnnouncementOpen, setIsAnnouncementOpen] = useState(false);
@@ -474,16 +482,23 @@ export default function SuperAdminDashboard() {
       const response = await fetch(`${API_URL}/super-admin/cafes/${subscriptionDialog.cafeId}/subscription`, {
         method: 'POST',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ months: extensionMonths }),
+        body: JSON.stringify({
+          plan: extensionPlan,
+          months: extensionMonths,
+          unlimited: extensionUnlimited && extensionPlan !== 'trial',
+        }),
       });
 
       if (response.ok) {
-        toast.success(`${subscriptionDialog.cafeName} için abonelik ${extensionMonths} ay uzatıldı.`);
+        const assigned = extensionPlan === 'trial' ? 'Deneme' : planName(extensionPlan);
+        const durationLabel = extensionUnlimited && extensionPlan !== 'trial' ? 'süresiz' : `${extensionMonths} ay`;
+        toast.success(`${subscriptionDialog.cafeName} için ${assigned} paketi ${durationLabel} tanımlandı.`);
         setSubscriptionDialog(null);
         setDetailCafe(null);
         fetchData();
       } else {
-        toast.error('Abonelik uzatılırken bir hata oluştu.');
+        const payload = (await response.json().catch(() => null)) as { message?: string } | null;
+        toast.error(payload?.message ?? 'Paket tanımlanırken bir hata oluştu.');
       }
     } catch (error) {
       console.error('Failed to extend subscription:', error);
@@ -491,6 +506,24 @@ export default function SuperAdminDashboard() {
     } finally {
       setExtendingSubscription(false);
     }
+  };
+
+  /** Paket atama penceresini işletmenin mevcut paketiyle açar. */
+  const openSubscriptionDialog = (cafe: {
+    id: string;
+    name: string;
+    plan?: string | null;
+    isSubscriptionActive?: boolean;
+    subscriptionEndsAt?: string | null;
+  }) => {
+    const raw = String(cafe.plan ?? '').toLowerCase();
+    const plan = (['trial', 'starter', 'pro', 'enterprise'] as string[]).includes(raw)
+      ? (raw as 'trial' | 'starter' | 'pro' | 'enterprise')
+      : 'pro';
+    setExtensionPlan(plan);
+    setExtensionMonths(1);
+    setExtensionUnlimited(Boolean(cafe.isSubscriptionActive && !cafe.subscriptionEndsAt && plan !== 'trial'));
+    setSubscriptionDialog({ open: true, cafeId: cafe.id, cafeName: cafe.name, plan });
   };
 
   const handleLogout = () => {
@@ -1496,14 +1529,18 @@ export default function SuperAdminDashboard() {
                                 <div>
                                   <div className="mb-1 flex items-center justify-between text-[11px]">
                                     <span className="text-slate-500">
-                                      {cafe.isSubscriptionActive ? 'Pro abonelik' : 'Deneme'}
+                                      {cafe.isSubscriptionActive
+                                        ? `${planName(cafe.plan.toLowerCase() as 'trial' | 'starter' | 'pro' | 'enterprise')} abonelik`
+                                        : 'Deneme'}
                                     </span>
                                     <span className="font-medium">
-                                      {remaining === null
-                                        ? '-'
-                                        : remaining >= 0
-                                          ? `${remaining} gün kaldı`
-                                          : `${Math.abs(remaining)} gün gecikti`}
+                                      {cafe.isSubscriptionActive && !cafe.subscriptionEndsAt
+                                        ? 'Süresiz'
+                                        : remaining === null
+                                          ? '-'
+                                          : remaining >= 0
+                                            ? `${remaining} gün kaldı`
+                                            : `${Math.abs(remaining)} gün gecikti`}
                                     </span>
                                   </div>
                                   <div className="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
@@ -1519,7 +1556,10 @@ export default function SuperAdminDashboard() {
                                     />
                                   </div>
                                   <p className="mt-1 text-[10px] text-slate-400">
-                                    Bitiş: {shortDate(cafe.isSubscriptionActive ? cafe.subscriptionEndsAt : cafe.trialEndsAt)}
+                                    Bitiş:{' '}
+                                    {cafe.isSubscriptionActive && !cafe.subscriptionEndsAt
+                                      ? 'süresiz'
+                                      : shortDate(cafe.isSubscriptionActive ? cafe.subscriptionEndsAt : cafe.trialEndsAt)}
                                   </p>
                                 </div>
 
@@ -1569,11 +1609,9 @@ export default function SuperAdminDashboard() {
                                       <Button
                                         size="sm"
                                         className="h-8 flex-1 bg-indigo-600 text-xs hover:bg-indigo-700"
-                                        onClick={() =>
-                                          setSubscriptionDialog({ open: true, cafeId: cafe.id, cafeName: cafe.name })
-                                        }
+                                        onClick={() => openSubscriptionDialog(cafe)}
                                       >
-                                        <CreditCard className="mr-1 h-3.5 w-3.5" /> Süre ekle
+                                        <CreditCard className="mr-1 h-3.5 w-3.5" /> Paket ver
                                       </Button>
                                     </>
                                   )}
@@ -1655,9 +1693,9 @@ export default function SuperAdminDashboard() {
                 <Button
                   variant="outline"
                   className="w-full sm:w-auto"
-                  onClick={() => setSubscriptionDialog({ open: true, cafeId: detailCafe.id, cafeName: detailCafe.name })}
+                  onClick={() => openSubscriptionDialog(detailCafe)}
                 >
-                  <CreditCard className="mr-1.5 h-4 w-4" /> Süre ekle
+                  <CreditCard className="mr-1.5 h-4 w-4" /> Paket ver
                 </Button>
                 {detailCafe.status !== 'REJECTED' ? (
                   <Button
@@ -1692,40 +1730,89 @@ export default function SuperAdminDashboard() {
         </DialogContent>
       </Dialog>
 
-      {/* Abonelik uzatma */}
+      {/* Paket ve süre tanımlama */}
       <Dialog open={!!subscriptionDialog} onOpenChange={(open) => !open && setSubscriptionDialog(null)}>
-        <DialogContent className="sm:max-w-[420px]">
+        <DialogContent className="sm:max-w-[460px]">
           <DialogHeader>
-            <DialogTitle>Abonelik uzat</DialogTitle>
-            <DialogDescription>{subscriptionDialog?.cafeName} için süre ekleyin.</DialogDescription>
+            <DialogTitle>Paket tanımla</DialogTitle>
+            <DialogDescription>{subscriptionDialog?.cafeName} için paket ve süre seçin.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 py-2">
-            <div className="flex flex-wrap gap-1.5">
-              {[1, 3, 6, 12].map((month) => (
-                <Button
-                  key={month}
-                  variant={extensionMonths === month ? 'default' : 'outline'}
-                  size="sm"
-                  className="h-8 flex-1 text-xs"
-                  onClick={() => setExtensionMonths(month)}
-                >
-                  {month} ay
-                </Button>
-              ))}
-            </div>
             <div className="space-y-1.5">
-              <Label htmlFor="months">Ay sayısı</Label>
-              <Input
-                id="months"
-                type="number"
-                min={1}
-                max={60}
-                value={extensionMonths}
-                onChange={(event) => setExtensionMonths(Math.max(1, Math.min(60, parseInt(event.target.value) || 1)))}
+              <Label>Paket</Label>
+              <Select
+                value={extensionPlan}
+                onValueChange={(value) => {
+                  const next = value as 'trial' | 'starter' | 'pro' | 'enterprise';
+                  setExtensionPlan(next);
+                  if (next === 'trial') setExtensionUnlimited(false);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="trial">Deneme</SelectItem>
+                  <SelectItem value="starter">Başlangıç</SelectItem>
+                  <SelectItem value="pro">Pro</SelectItem>
+                  <SelectItem value="enterprise">Kurumsal · API erişimi</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-slate-500">
+                API anahtarı, webhook ve ekip özellikleri Pro ve Kurumsal pakette açılır; Kurumsal pakette
+                limitler geniştir.
+              </p>
+            </div>
+
+            <div className="flex items-start justify-between gap-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold">Süresiz erişim</p>
+                <p className="text-[11px] text-slate-500">Bitiş tarihi olmadan açık kalır; fatura kesilmez.</p>
+              </div>
+              <Switch
+                checked={extensionUnlimited}
+                onCheckedChange={setExtensionUnlimited}
+                disabled={extensionPlan === 'trial'}
               />
             </div>
+
+            {!extensionUnlimited && (
+              <>
+                <div className="flex flex-wrap gap-1.5">
+                  {[1, 3, 6, 12].map((month) => (
+                    <Button
+                      key={month}
+                      variant={extensionMonths === month ? 'default' : 'outline'}
+                      size="sm"
+                      className="h-8 flex-1 text-xs"
+                      onClick={() => setExtensionMonths(month)}
+                    >
+                      {month} ay
+                    </Button>
+                  ))}
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="months">Ay sayısı</Label>
+                  <Input
+                    id="months"
+                    type="number"
+                    min={1}
+                    max={60}
+                    value={extensionMonths}
+                    onChange={(event) =>
+                      setExtensionMonths(Math.max(1, Math.min(60, parseInt(event.target.value) || 1)))
+                    }
+                  />
+                </div>
+              </>
+            )}
+
             <p className="rounded-lg bg-indigo-50 p-2.5 text-[11px] text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
-              Mevcut abonelik bitişinin üzerine eklenir; işletme Pro plana geçer.
+              {extensionUnlimited
+                ? 'Paket süresiz tanımlanır; işletme seçilen paketin tüm yetkilerini kullanır.'
+                : extensionPlan === 'trial'
+                  ? 'Deneme süresi bugünden itibaren hesaplanır ve ödeme alınmaz.'
+                  : 'Mevcut abonelik bitişinin üzerine eklenir; işletme seçilen pakete geçer.'}
             </p>
           </div>
           <DialogFooter>
@@ -1734,7 +1821,11 @@ export default function SuperAdminDashboard() {
             </Button>
             <Button onClick={handleExtendSubscription} disabled={extendingSubscription}>
               {extendingSubscription && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {extensionMonths} ay ekle
+              {extensionUnlimited
+                ? 'Süresiz tanımla'
+                : extensionPlan === 'trial'
+                  ? 'Deneme başlat'
+                  : `${extensionMonths} ay tanımla`}
             </Button>
           </DialogFooter>
         </DialogContent>

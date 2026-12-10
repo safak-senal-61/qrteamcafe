@@ -199,6 +199,13 @@ interface ConfigEntry {
 
 const isMasked = (value: string) => value.startsWith('••••');
 
+/** API hatalarından kullanıcıya gösterilecek mesajı çıkarır. */
+function apiErrorMessage(error: unknown): string | undefined {
+  const response = (error as { response?: { data?: { message?: unknown } } })?.response;
+  const message = response?.data?.message;
+  return typeof message === 'string' && message.trim() ? message : undefined;
+}
+
 export default function PosIntegrationPage() {
   const [cafeId, setCafeId] = useState<string | null>(null);
   const [form, setForm] = useState<PosForm>(EMPTY_FORM);
@@ -409,10 +416,10 @@ export default function PosIntegrationPage() {
           setDeviceStatus('offline');
           toast.error(data.detail || 'Sağlayıcı sunucusuna ulaşılamadı.');
         }
-      } catch (error: any) {
+      } catch (error) {
         setDeviceStatus('offline');
         toast.error(
-          error?.response?.data?.message ?? 'Ayarlar eksik ya da sağlayıcıya ulaşılamadı.',
+          apiErrorMessage(error) ?? 'Ayarlar eksik ya da sağlayıcıya ulaşılamadı.',
         );
       } finally {
         setTesting(false);
@@ -491,9 +498,8 @@ export default function PosIntegrationPage() {
           );
           toast.error('Ödeme onaylanmadı.');
         }
-      } catch (error: any) {
-        const message =
-          error?.response?.data?.message ?? (error instanceof Error ? error.message : 'Hata');
+      } catch (error) {
+        const message = apiErrorMessage(error) ?? (error instanceof Error ? error.message : 'Hata');
         setLastResult(`Hata · ${message}`);
         toast.error('Bulut API ödemesi başlatılamadı.');
       } finally {
@@ -552,16 +558,16 @@ export default function PosIntegrationPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-6 p-4 md:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">POS Cihazı Entegrasyonu</h1>
+    <div className="mx-auto w-full max-w-4xl space-y-5 p-3 sm:space-y-6 sm:p-4 md:p-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">POS Cihazı Entegrasyonu</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
             Her entegrasyon kendi sekmesinde; gerekli bilgileri elle girip o entegrasyonu
             etkinleştirin. Ödemeler restoran bilgisayarındaki yerel köprü üzerinden cihaza gider.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge
             variant="outline"
             className={
@@ -589,8 +595,8 @@ export default function PosIntegrationPage() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
-          <div className="flex items-center justify-between rounded-xl border border-gray-100 bg-gray-50/60 p-4">
-            <div>
+          <div className="flex items-start justify-between gap-3 rounded-xl border border-gray-100 bg-gray-50/60 p-3 sm:p-4">
+            <div className="min-w-0">
               <Label className="text-sm font-medium">Ödemeleri POS cihazına yönlendir</Label>
               <p className="text-xs text-muted-foreground">
                 Kapalıyken ödeme mevcut akışla (masa hesabı kapatma) ilerler.
@@ -599,7 +605,7 @@ export default function PosIntegrationPage() {
             <Switch checked={form.posEnabled} onCheckedChange={(value) => update('posEnabled', value)} />
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
             {TABS.map((tab) => {
               const isActive = tab.id === activeTab;
               const isCurrent = form.posAdapter === tab.id;
@@ -608,7 +614,7 @@ export default function PosIntegrationPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm transition ${
+                  className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border px-3 py-2 text-sm transition ${
                     isActive
                       ? 'border-primary bg-primary/5 font-medium text-primary'
                       : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
@@ -625,7 +631,7 @@ export default function PosIntegrationPage() {
             })}
           </div>
 
-          <div className="rounded-xl border border-gray-100 p-4">
+          <div className="rounded-xl border border-gray-100 p-3 sm:p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <p className="text-sm font-semibold">{activeTabDef.label}</p>
@@ -642,7 +648,7 @@ export default function PosIntegrationPage() {
                 Ayarlar yükleniyor…
               </div>
             ) : activeTabDef.fields.length > 0 ? (
-              <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 {activeTabDef.fields.map((field) => {
                   const value = activeValues[field.key] ?? '';
                   return (
@@ -678,16 +684,16 @@ export default function PosIntegrationPage() {
               <p className="mt-4 text-xs text-muted-foreground">{activeTabDef.note}</p>
             ) : null}
 
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <Button onClick={handleSave} disabled={saving} className="gap-2">
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+              <Button onClick={handleSave} disabled={saving} className="w-full gap-2 sm:w-auto">
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                 Kaydet
               </Button>
-              <Button variant="outline" onClick={handleActivate} disabled={saving} className="gap-2">
+              <Button variant="outline" onClick={handleActivate} disabled={saving} className="w-full gap-2 sm:w-auto">
                 <ShieldCheck className="h-4 w-4" />
                 Bu entegrasyonu kullan
               </Button>
-              <Button variant="outline" onClick={handleTest} disabled={testing} className="gap-2">
+              <Button variant="outline" onClick={handleTest} disabled={testing} className="w-full gap-2 sm:w-auto">
                 {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plug className="h-4 w-4" />}
                 Bağlantıyı Test Et
               </Button>
@@ -749,16 +755,16 @@ export default function PosIntegrationPage() {
             köprünün ayar sayfasına (<span className="font-mono">127.0.0.1:4778</span>) yapıştırın.
           </p>
           <div className="rounded-xl border border-gray-100 bg-gray-50/60 p-3 text-sm">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-muted-foreground">İşletme kimliği</span>
-              <span className="font-mono text-xs">{cafeId ?? '-'}</span>
+              <span className="break-all font-mono text-xs">{cafeId ?? '-'}</span>
             </div>
           </div>
           {agentToken ? (
             <div className="space-y-2">
               <Label className="text-xs text-muted-foreground">Ajan anahtarı (7 gün geçerli)</Label>
               <div className="flex flex-col gap-2 sm:flex-row">
-                <Input readOnly value={agentToken} className="font-mono text-xs" />
+                <Input readOnly value={agentToken} className="w-full min-w-0 font-mono text-xs" />
                 <Button
                   type="button"
                   variant="outline"
@@ -805,8 +811,8 @@ export default function PosIntegrationPage() {
             <div className="space-y-2">
               <Label className="text-xs text-muted-foreground">Ajan anahtarı (7 gün geçerli)</Label>
               <div className="rounded-xl border border-gray-100 bg-gray-50/60 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs">{agentMeta.preview}</span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="break-all font-mono text-xs">{agentMeta.preview}</span>
                   <Badge variant="outline" className="gap-1 text-xs">
                     <ShieldCheck className="h-3 w-3" />
                     Kayıtlı

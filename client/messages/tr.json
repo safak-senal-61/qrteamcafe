@@ -214,14 +214,18 @@
     "labels": {
       "planType": "Plan Tipi",
       "renewalAmount": "Yenileme Tutarı",
-      "endDate": "Bitiş Tarihi"
+      "endDate": "Bitiş Tarihi",
+      "trialEndDate": "Deneme Bitiş Tarihi"
     },
     "status": {
       "active": "Aktif",
       "expired": "Süresi Doldu",
       "cancelled": "İptal Edildi",
       "daysLeft": "{days} gün kaldı",
-      "expiredDaysAgo": "{days} gün önce bitti"
+      "expiredDaysAgo": "{days} gün önce bitti",
+      "noEndDate": "Belirtilmemiş",
+      "openEnded": "Süresiz erişim",
+      "expiredNotice": "Aboneliğinizin süresi doldu. Menü ve siparişler çalışmaya devam eder; panel özellikleri için paket seçin."
     },
     "currentPlan": {
       "title": "Mevcut Plan",

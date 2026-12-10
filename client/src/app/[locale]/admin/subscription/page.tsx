@@ -254,15 +254,26 @@ export default function SubscriptionPage() {
     );
   }
 
-  const endDate = new Date(subscription.subscriptionEndsAt);
-  const daysLeft = Math.ceil((endDate.getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24));
-  const isExpired = daysLeft < 0;
+  // Deneme paketinde bitiş tarihi trialEndsAt'ta tutulur; boş değerler 1970'e düşmesin.
+  const planIsTrial = (subscription.plan ?? 'trial').toLowerCase() === 'trial';
+  const rawEnd = planIsTrial
+    ? subscription.trialEndsAt || subscription.subscriptionEndsAt
+    : subscription.subscriptionEndsAt || subscription.trialEndsAt;
+  const parsedEnd = rawEnd ? new Date(rawEnd) : null;
+  const endDate = parsedEnd && !Number.isNaN(parsedEnd.getTime()) ? parsedEnd : null;
+
+  const startOfDay = (value: Date) => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+  const daysLeft = endDate
+    ? Math.round((startOfDay(endDate) - startOfDay(new Date())) / (1000 * 60 * 60 * 24))
+    : null;
+  const isExpired = daysLeft !== null && daysLeft < 0;
+  const isActive = !isExpired && (subscription.isSubscriptionActive || planIsTrial || daysLeft !== null);
 
   return (
-    <div className="container max-w-5xl py-8 space-y-8">
-      <div className="flex flex-col md:flex-row gap-8 justify-between items-start md:items-center">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">{t('title')}</h1>
+    <div className="container max-w-5xl space-y-6 px-3 py-6 sm:space-y-8 sm:px-4 sm:py-8">
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between md:gap-8">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{t('title')}</h1>
           <p className="text-muted-foreground mt-2">
             {t('subtitle')}
           </p>
@@ -271,6 +282,15 @@ export default function SubscriptionPage() {
            {/* Actions like Cancel could go here */}
         </div>
       </div>
+
+      {isExpired && (
+        <div className="flex flex-col gap-3 border border-red-200 bg-red-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-red-700">{t('status.expiredNotice')}</p>
+          <Button size="sm" className="w-full sm:w-auto" onClick={() => router.push('/pricing')}>
+            {t('actions.viewPackages')}
+          </Button>
+        </div>
+      )}
 
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
         {/* Current Plan Status */}
@@ -285,33 +305,39 @@ export default function SubscriptionPage() {
             </CardTitle>
             <CardDescription>{t('currentPlan.description')}</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="flex flex-col md:flex-row gap-8">
-              <div className="space-y-1">
+          <CardContent className="space-y-5 p-4 sm:space-y-6 sm:p-6">
+            <div className="grid gap-5 sm:grid-cols-2 lg:flex lg:flex-row lg:gap-8">
+              <div className="min-w-0 space-y-1">
                 <span className="text-sm text-muted-foreground">{t('labels.planType')}</span>
-                <p className="text-2xl font-bold">
-                  QrDers {planName((subscription.plan ?? 'pro') as EffectivePlan)}
+                <p className="truncate text-xl font-bold sm:text-2xl">
+                  QrDers {planName((subscription.plan ?? 'trial') as EffectivePlan)}
                 </p>
-                <Badge variant={isExpired ? "destructive" : (!subscription.isSubscriptionActive ? "secondary" : "default")} className="mt-1">
-                  {isExpired ? t('status.expired') : (!subscription.isSubscriptionActive ? t('status.cancelled') : t('status.active'))}
+                <Badge variant={isExpired ? "destructive" : (!isActive ? "secondary" : "default")} className="mt-1">
+                  {isExpired ? t('status.expired') : (!isActive ? t('status.cancelled') : t('status.active'))}
                 </Badge>
               </div>
               
-              <div className="space-y-1">
-                <span className="text-sm text-muted-foreground">{t('labels.endDate')}</span>
-                <p className="text-2xl font-bold">
-                  {endDate.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}
+              <div className="min-w-0 space-y-1">
+                <span className="text-sm text-muted-foreground">
+                  {planIsTrial ? t('labels.trialEndDate') : t('labels.endDate')}
+                </span>
+                <p className="text-xl font-bold sm:text-2xl">
+                  {endDate
+                    ? endDate.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })
+                    : t('status.noEndDate')}
                 </p>
-                <p className={`text-sm ${daysLeft < 7 ? 'text-red-500 font-medium' : 'text-muted-foreground'}`}>
-                  {isExpired 
-                    ? t('status.expiredDaysAgo', { days: Math.abs(daysLeft) }) 
-                    : t('status.daysLeft', { days: daysLeft })}
+                <p className={`text-sm ${daysLeft !== null && daysLeft < 7 ? 'text-red-500 font-medium' : 'text-muted-foreground'}`}>
+                  {daysLeft === null
+                    ? t('status.openEnded')
+                    : isExpired
+                      ? t('status.expiredDaysAgo', { days: Math.abs(daysLeft) })
+                      : t('status.daysLeft', { days: daysLeft })}
                 </p>
               </div>
 
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                  <span className="text-sm text-muted-foreground">{t('labels.renewalAmount')}</span>
-                 <p className="text-2xl font-bold">
+                 <p className="text-xl font-bold sm:text-2xl">
                    {isPriceLoading ? (
                      <span className="inline-block h-8 w-24 bg-slate-200 dark:bg-slate-700 animate-pulse rounded" />
                    ) : (
@@ -322,15 +348,15 @@ export default function SubscriptionPage() {
               </div>
             </div>
           </CardContent>
-          <CardFooter className="bg-slate-50 dark:bg-slate-900/50 border-t p-6 flex flex-wrap gap-4">
-            <Button 
-              onClick={() => setIsExtendDialogOpen(true)} 
-              className="bg-green-600 hover:bg-green-700"
+          <CardFooter className="flex flex-col gap-3 border-t bg-slate-50 p-4 sm:flex-row sm:flex-wrap sm:gap-4 sm:p-6 dark:bg-slate-900/50">
+            <Button
+              onClick={() => setIsExtendDialogOpen(true)}
+              className="w-full bg-green-600 hover:bg-green-700 sm:w-auto"
             >
               <Clock className="w-4 h-4 mr-2" />
               {t('actions.extend')}
             </Button>
-            <Button variant="outline" className="text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => setIsCancelDialogOpen(true)} disabled={!subscription.isSubscriptionActive || isExpired}>
+            <Button variant="outline" className="w-full text-red-600 hover:text-red-700 hover:bg-red-50 sm:w-auto" onClick={() => setIsCancelDialogOpen(true)} disabled={!subscription.isSubscriptionActive || isExpired}>
               {t('cancelSubscription.button')}
             </Button>
           </CardFooter>

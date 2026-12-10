@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { getSql, camelize } from '../db';
 import { requireAuth, requireCafeAdmin } from '../auth';
 import { HttpError, type AppEnv } from '../env';
+import { normalizePlanId, resolveEffectivePlan } from '../plans';
 
 const cafes = new Hono<AppEnv>();
 
@@ -81,9 +82,19 @@ function mapCafe(row: any) {
   // POS şifresi istemciye dönmez; yalnızca kayıtlı olup olmadığı bilgisi verilir.
   const hasPosApiKey = Boolean(cafe.posApiKey);
   delete cafe.posApiKey;
+
+  // Bitiş tarihi deneme paketinde trialEndsAt'ta durur; istemci 1970 görmesin.
+  const planId = normalizePlanId(cafe.plan) ?? 'trial';
+  const trialEnd = cafe.trialEndsAt ?? null;
+  const subscriptionEnd = cafe.subscriptionEndsAt ?? null;
+  const effectiveEndsAt = planId === 'trial' ? (trialEnd ?? subscriptionEnd) : (subscriptionEnd ?? trialEnd);
+
   return {
     ...cafe,
     hasPosApiKey,
+    plan: planId,
+    effectivePlan: resolveEffectivePlan(cafe),
+    effectiveEndsAt,
     logo: cafe.logoUrl ?? null,
     coverImage: cafe.coverImageUrl ?? null,
   };

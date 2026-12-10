@@ -148,7 +148,26 @@ Geçerli değerler `starter`, `pro`, `enterprise`; varsayılan `pro`.
 - `/admin/subscription` sayfası paket içeriği matrisini ve kota çubuklarını
   gösterir.
 
-## 5. API erişimi (Kurumsal)
+## 5. Süper admin'den paket atama
+
+Süper admin panelindeki işletme kartındaki **Paket ver** düğmesi
+`POST /super-admin/cafes/:id/subscription` ucunu çağırır.
+
+| Alan | Tip | Açıklama |
+| --- | --- | --- |
+| `plan` | `trial` \| `starter` \| `pro` \| `enterprise` | Atanacak paket (varsayılan `pro`) |
+| `months` | 1–60 | Süre; süresiz atamada yok sayılır |
+| `unlimited` | boolean | `true` ise bitiş tarihi boş bırakılır, abonelik açık kalır |
+
+- `enterprise` paketi API anahtarları, webhook'lar ve ekip yönetimini açar;
+  `pro` pakette de API ve webhook erişimi vardır, limitler daha dardır.
+- `trial` atandığında abonelik kapatılır ve `trial_ends_at` bugünden itibaren
+  `months` kadar ileri alınır; deneme süresiz olamaz (`400`).
+- Süresiz atamada `subscription_ends_at` boş kalır; paket çözümleyici
+  `is_subscription_active = true` olduğu için işletmeyi atanan pakette tutar.
+- Aynı uç, süresi dolmuş işletmeleri de yeniden açar; ödeme akışına gerek yoktur.
+
+## 6. API erişimi (Kurumsal)
 
 ### Anahtar yönetimi
 
@@ -195,7 +214,7 @@ yazma üretmez.
 | 404 | `NOT_FOUND` | Kayıt yok |
 | 429 | `rate_limited` | Dakikalık sınır aşıldı |
 
-## 6. Test ve doğrulama
+## 7. Test ve doğrulama
 
 ```bash
 cd worker && npx tsc --noEmit && npm test && npm run build

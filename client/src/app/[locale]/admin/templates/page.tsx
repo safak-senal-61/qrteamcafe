@@ -17,7 +17,7 @@ const TEMPLATES = [
     description: 'Sade, anlaşılır ve kullanıcı dostu geleneksel menü tasarımı. Her türlü işletme için uygundur.',
     color: 'bg-slate-100',
     preview: (
-      <div className="w-full h-32 relative overflow-hidden rounded-md border shadow-sm group">
+      <div className="h-28 w-full relative overflow-hidden rounded-md border shadow-sm group sm:h-32">
          <Image 
            src="https://images.unsplash.com/photo-1504754524776-8f4f37790ca0?q=80&w=600&auto=format&fit=crop" 
            alt="Classic" 
@@ -221,15 +221,15 @@ export default function TemplatesPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-3xl font-bold tracking-tight">Şablon Yönetimi</h2>
-        <p className="text-muted-foreground">
+    <div className="space-y-5 sm:space-y-6">
+      <div className="min-w-0">
+        <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">Şablon Yönetimi</h2>
+        <p className="text-sm text-muted-foreground sm:text-base">
           Müşterilerinizin göreceği menü tasarımını buradan seçebilirsiniz.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6 xl:grid-cols-3">
         {TEMPLATES.map((template) => {
           const isSelected = currentTemplate === template.id;
           return (
@@ -239,19 +239,19 @@ export default function TemplatesPage() {
                   <Check className="h-4 w-4" />
                 </div>
               )}
-              <CardHeader className={`${template.color} border-b h-40 flex items-center justify-center p-6`}>
+              <CardHeader className={`${template.color} flex h-36 items-center justify-center border-b p-4 sm:h-40 sm:p-6`}>
                 {template.preview}
               </CardHeader>
-              <CardContent className="pt-6">
-                <CardTitle className="mb-2 flex items-center gap-2">
+              <CardContent className="p-4 pt-5 sm:p-6">
+                <CardTitle className="mb-2 flex flex-wrap items-center gap-2 text-base sm:text-lg">
                   {template.name}
                   {isSelected && <Badge variant="secondary" className="text-xs">Aktif</Badge>}
                 </CardTitle>
-                <CardDescription>
+                <CardDescription className="text-sm">
                   {template.description}
                 </CardDescription>
               </CardContent>
-              <CardFooter>
+              <CardFooter className="p-4 pt-0 sm:p-6 sm:pt-0">
                 <Button 
                   className="w-full" 
                   variant={isSelected ? "outline" : "default"}
@@ -272,18 +272,18 @@ export default function TemplatesPage() {
         })}
       </div>
 
-      <Card className="mt-8 bg-primary/5 border-primary/20">
-        <CardContent className="flex items-center gap-4 p-6">
-            <div className="p-3 bg-primary/10 rounded-full">
-                <Palette className="h-6 w-6 text-primary" />
+      <Card className="mt-6 border-primary/20 bg-primary/5 sm:mt-8">
+        <CardContent className="flex flex-col items-start gap-4 p-4 sm:flex-row sm:items-center sm:p-6">
+            <div className="rounded-full bg-primary/10 p-2.5 sm:p-3">
+                <Palette className="h-5 w-5 text-primary sm:h-6 sm:w-6" />
             </div>
-            <div>
-                <h3 className="font-semibold text-lg">Daha fazla kişiselleştirme mi lazım?</h3>
-                <p className="text-muted-foreground text-sm">
+            <div className="min-w-0">
+                <h3 className="text-base font-semibold sm:text-lg">Daha fazla kişiselleştirme mi lazım?</h3>
+                <p className="text-sm text-muted-foreground">
                     Ayarlar sayfasından marka renginizi, logonuzu ve kapak görselinizi düzenleyerek seçtiğiniz şablonu markanıza uygun hale getirebilirsiniz.
                 </p>
             </div>
-            <Button variant="outline" className="ml-auto" onClick={() => router.push('/admin/settings')}>
+            <Button variant="outline" className="w-full sm:ml-auto sm:w-auto" onClick={() => router.push('/admin/settings')}>
                 Ayarlara Git
             </Button>
         </CardContent>
