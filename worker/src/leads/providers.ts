@@ -43,6 +43,39 @@ async function fetchWithRetry(url: string, init: RequestInit, attempts = 3): Pro
   throw lastError instanceof Error ? lastError : new HttpError(502, 'Sağlayıcıya ulaşılamadı');
 }
 
+/** Overpass için birden fazla ayna: biri düşerse sıradakine geçer. */
+const OVERPASS_ENDPOINTS = [
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass.osm.ch/api/interpreter',
+  'https://overpass-api.de/api/interpreter',
+];
+
+async function overpassQuery(query: string): Promise<any> {
+  let lastError: unknown = null;
+  for (const endpoint of OVERPASS_ENDPOINTS) {
+    try {
+      const res = await fetchWithRetry(
+        endpoint,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'User-Agent': 'QRders-LeadFinder/1.0 (support@qrders.com.tr)',
+          },
+          body: `data=${encodeURIComponent(query)}`,
+        },
+        2,
+      );
+      const payload = await res.json().catch(() => null);
+      if (payload && Array.isArray((payload as any).elements)) return payload;
+      lastError = new HttpError(502, 'Harita servisi yanıtı okunamadı');
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new HttpError(502, 'Harita servisine ulaşılamadı');
+}
+
 const digits = (value: unknown) => String(value ?? '').replace(/[^0-9]/g, '');
 
 function firstString(...values: unknown[]): string | null {
@@ -133,15 +166,7 @@ const osmProvider: BusinessProvider = {
     }
     const query = `[out:json][timeout:30];\n(\n${parts.join('\n')}\n);\nout center tags 200;`;
 
-    const res = await fetchWithRetry('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'User-Agent': 'QRders-LeadFinder/1.0 (support@qrders.com.tr)',
-      },
-      body: `data=${encodeURIComponent(query)}`,
-    });
-    const payload = (await res.json().catch(() => null)) as any;
+    const payload = await overpassQuery(query);
     const elements = (payload?.elements ?? []) as any[];
     const limit = Math.min(Math.max(params.limit ?? 60, 1), 120);
 
