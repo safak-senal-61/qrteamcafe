@@ -543,6 +543,7 @@ export default function DashboardPage() {
       return {
         type: 'PRO',
         label: 'Pro Üyelik',
+        // 20 günden fazla varsa kart geri sayım yerine "Aktif" yazar; hatırlatma son 20 günde başlar.
         daysLeft: diffDays,
         color: 'bg-[#1c231e]',
         icon: CreditCard
@@ -737,14 +738,18 @@ export default function DashboardPage() {
                     </span>
                     <span className="text-sm font-semibold">{subStatus.label}</span>
                     <span className="text-xs text-white/75">
-                       {subStatus.type === 'EXPIRED' ? 'Süre doldu' : `${subStatus.daysLeft} gün kaldı`}
+                       {subStatus.type === 'EXPIRED'
+                         ? 'Süre doldu'
+                         : subStatus.type === 'PRO' && subStatus.daysLeft > 20
+                           ? 'Aktif'
+                           : `${subStatus.daysLeft} gün kaldı`}
                     </span>
                  </div>
               </div>
               <Button
                 size="sm"
                 variant="secondary"
-                className="h-7 rounded-none border-0 bg-white/15 px-3 text-[11px] uppercase tracking-[0.12em] hover:bg-white/25"
+                className="ml-auto h-7 rounded-none border-0 bg-white/15 px-3 text-[11px] uppercase tracking-[0.12em] hover:bg-white/25 sm:ml-0"
                 asChild
               >
                  <Link href="/pricing">

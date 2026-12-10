@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
+import { Link } from '@/navigation';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -63,6 +64,18 @@ const SCOPE_LABELS: Record<string, string> = {
 };
 
 const BASE_URL = 'https://api.qrders.com.tr/v1';
+
+/** Hata kodu tablosu: mobilde liste, geniş ekranda tablo olarak gösterilir. */
+const ERROR_ROWS: [string, string, string][] = [
+  ['401', 'API_KEY_MISSING', 'Authorization başlığı yok veya qrd_ ile başlamıyor.'],
+  ['401', 'API_KEY_INVALID', 'Anahtar bulunamadı. Silinmiş olabilir.'],
+  ['401', 'API_KEY_REVOKED', 'Anahtar iptal edilmiş.'],
+  ['401', 'API_KEY_EXPIRED', 'Anahtarın süresi dolmuş.'],
+  ['402', 'PLAN_UPGRADE_REQUIRED', 'Paket bu özelliği içermiyor.'],
+  ['403', 'SCOPE_REQUIRED', 'Anahtarın bu uç nokta için yetkisi yok.'],
+  ['404', 'NOT_FOUND', 'Kayıt bulunamadı veya başka işletmeye ait.'],
+  ['429', 'rate_limited', 'Dakikalık istek sınırı aşıldı. Retry-After başlığına bakın.'],
+];
 
 function CodeBlock({ children, label }: { children: string; label?: string }) {
   const [copied, setCopied] = useState(false);
@@ -273,14 +286,16 @@ export default function ApiPage() {
   );
 
   return (
-    <div className="space-y-6 pb-6">
+    <div className="min-w-0 space-y-4 pb-6 sm:space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary/10 text-primary">
               <KeyRound className="h-[18px] w-[18px]" />
             </span>
-            <h1 className="text-xl font-semibold tracking-tight text-foreground">API & Entegrasyon</h1>
+            <h1 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
+              API &amp; Entegrasyon
+            </h1>
             <Badge variant="secondary" className="text-[10px]">
               {planName(plan)}
             </Badge>
@@ -290,7 +305,7 @@ export default function ApiPage() {
             panellerinizde gösterin. Tüm istekler kişisel erişim anahtarıyla doğrulanır.
           </p>
         </div>
-        <Button onClick={openCreate} disabled={atKeyLimit}>
+        <Button onClick={openCreate} disabled={atKeyLimit} className="w-full sm:w-auto">
           <Plus className="mr-2 h-4 w-4" />
           Yeni anahtar
         </Button>
@@ -303,18 +318,26 @@ export default function ApiPage() {
         </div>
       )}
 
-      <Tabs defaultValue="keys" className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="keys">Erişim anahtarları</TabsTrigger>
-          <TabsTrigger value="quickstart">Hızlı başlangıç</TabsTrigger>
-          <TabsTrigger value="endpoints">Uç noktalar</TabsTrigger>
-          <TabsTrigger value="errors">Hatalar & limitler</TabsTrigger>
+      <Tabs defaultValue="keys" className="min-w-0 space-y-4">
+        <TabsList className="h-auto w-full max-w-full justify-start overflow-x-auto p-[3px] sm:h-9 sm:w-fit">
+          <TabsTrigger value="keys" className="shrink-0">
+            Erişim anahtarları
+          </TabsTrigger>
+          <TabsTrigger value="quickstart" className="shrink-0">
+            Hızlı başlangıç
+          </TabsTrigger>
+          <TabsTrigger value="endpoints" className="shrink-0">
+            Uç noktalar
+          </TabsTrigger>
+          <TabsTrigger value="errors" className="shrink-0">
+            Hatalar &amp; limitler
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="keys" className="space-y-4">
           <div className="overflow-hidden rounded-2xl border border-border bg-card">
-            <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
-              <div>
+            <div className="flex flex-col gap-1 border-b border-border px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-3.5">
+              <div className="min-w-0">
                 <h2 className="text-[14px] font-semibold text-foreground">Anahtarlar</h2>
                 <p className="text-[11.5px] text-muted-foreground">
                   Kota: {usageText} · Dakikada {limitText(limits.apiRequestsPerMinute)} istek
@@ -346,7 +369,7 @@ export default function ApiPage() {
             ) : (
               <ul className="divide-y divide-border">
                 {keys.map((key) => (
-                  <li key={key.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                  <li key={key.id} className="flex flex-wrap items-center gap-2 px-3 py-3 sm:gap-3 sm:px-5 sm:py-3.5">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="truncate text-[13.5px] font-medium text-foreground">{key.name}</p>
@@ -538,9 +561,9 @@ if (expected !== receivedSignature) throw new Error('imza geçersiz');`}</CodeBl
             <p className="mt-1 text-[12px] text-muted-foreground">
               Sipariş, garson çağrısı ve değerlendirme olaylarını kendi HTTPS ucunuza HMAC-SHA256 imzalı
               isteklerle iletin. Uç noktaları, imza anahtarını ve teslimat geçmişini{' '}
-              <a href="/admin/webhooks" className="font-semibold text-primary underline">
+              <Link href="/admin/webhooks" className="font-semibold text-primary underline">
                 Webhook Bildirimleri
-              </a>{' '}
+              </Link>{' '}
               sayfasından yönetin.
             </p>
             <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-950 px-3 py-2 text-[11.5px] text-slate-200"><code>{`X-QRders-Event: order.created
@@ -550,41 +573,46 @@ X-QRders-Signature: t=1765...,v1=8f2c...`}</code></pre>
 
         <TabsContent value="errors" className="space-y-4">
           <div className="overflow-hidden rounded-2xl border border-border bg-card">
-            <div className="border-b border-border px-5 py-3.5">
+            <div className="border-b border-border px-3 py-3 sm:px-5 sm:py-3.5">
               <h2 className="text-[14px] font-semibold text-foreground">Hata kodları</h2>
               <p className="text-[11.5px] text-muted-foreground">
                 Her hata <code className="text-[11px]">{'{ "error": "...", "message": "..." }'}</code> gövdesiyle döner.
               </p>
             </div>
-            <table className="w-full text-left text-[12.5px]">
+            <ul className="divide-y divide-border sm:hidden">
+              {ERROR_ROWS.map(([status, code, description]) => (
+                <li key={code} className="flex gap-3 px-3 py-2.5">
+                  <span className="mt-0.5 w-9 shrink-0 text-[12px] font-semibold text-foreground">{status}</span>
+                  <div className="min-w-0">
+                    <code className="block break-all text-[11px] font-semibold text-foreground/90">{code}</code>
+                    <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">{description}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            <div className="-mx-px hidden overflow-x-auto sm:block">
+            <table className="w-full table-fixed text-left text-[12.5px]">
               <thead className="bg-secondary/50 text-[11px] uppercase tracking-wide text-muted-foreground">
                 <tr>
-                  <th className="px-5 py-2 font-semibold">Durum</th>
-                  <th className="px-5 py-2 font-semibold">Kod</th>
-                  <th className="px-5 py-2 font-semibold">Açıklama</th>
+                  <th className="w-16 px-3 py-2 font-semibold sm:px-5">Durum</th>
+                  <th className="w-[38%] px-3 py-2 font-semibold sm:px-5">Kod</th>
+                  <th className="px-3 py-2 font-semibold sm:px-5">Açıklama</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {[
-                  ['401', 'API_KEY_MISSING', 'Authorization başlığı yok veya qrd_ ile başlamıyor.'],
-                  ['401', 'API_KEY_INVALID', 'Anahtar bulunamadı. Silinmiş olabilir.'],
-                  ['401', 'API_KEY_REVOKED', 'Anahtar iptal edilmiş.'],
-                  ['401', 'API_KEY_EXPIRED', 'Anahtarın süresi dolmuş.'],
-                  ['402', 'PLAN_UPGRADE_REQUIRED', 'Paket bu özelliği içermiyor.'],
-                  ['403', 'SCOPE_REQUIRED', 'Anahtarın bu uç nokta için yetkisi yok.'],
-                  ['404', 'NOT_FOUND', 'Kayıt bulunamadı veya başka işletmeye ait.'],
-                  ['429', 'rate_limited', 'Dakikalık istek sınırı aşıldı. Retry-After başlığına bakın.'],
-                ].map(([status, code, description]) => (
+                {ERROR_ROWS.map(([status, code, description]) => (
                   <tr key={code}>
-                    <td className="px-5 py-2 font-semibold text-foreground">{status}</td>
-                    <td className="px-5 py-2">
-                      <code className="text-[11.5px] text-muted-foreground">{code}</code>
+                    <td className="px-3 py-2 font-semibold text-foreground sm:px-5">{status}</td>
+                    <td className="px-3 py-2 sm:px-5">
+                      <code className="break-all text-[11.5px] text-muted-foreground">{code}</code>
                     </td>
-                    <td className="px-5 py-2 text-muted-foreground">{description}</td>
+                    <td className="px-3 py-2 text-muted-foreground sm:px-5">{description}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -700,7 +728,7 @@ X-QRders-Signature: t=1765...,v1=8f2c...`}</code></pre>
 
       {/* Tek seferlik sır gösterimi */}
       <Dialog open={Boolean(newSecret)} onOpenChange={(open) => !open && setNewSecret(null)}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="w-[calc(100vw-2rem)] max-w-lg overflow-hidden sm:w-full [&>*]:min-w-0">
           <DialogHeader>
             <DialogTitle>Anahtar oluşturuldu</DialogTitle>
             <DialogDescription>
@@ -709,23 +737,28 @@ X-QRders-Signature: t=1765...,v1=8f2c...`}</code></pre>
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">
               <AlertTriangle className="mr-1.5 inline h-3.5 w-3.5" />
               Sırrı e-posta veya mesajla paylaşmayın; yalnızca sunucu ortam değişkenlerine ekleyin.
             </div>
-            <div className="flex items-center gap-2 rounded-xl border border-border bg-secondary/50 px-3 py-2.5">
-              <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-[12.5px] text-foreground">
+            <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-secondary/50 px-3 py-2.5 sm:flex-row sm:items-center">
+              <code className="block min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-[12.5px] text-foreground">
                 {newSecret}
               </code>
-              <Button size="sm" variant={secretCopied ? 'default' : 'outline'} onClick={copySecret}>
+              <Button
+                size="sm"
+                variant={secretCopied ? 'default' : 'outline'}
+                onClick={copySecret}
+                className="w-full sm:w-auto"
+              >
                 {secretCopied ? <Check className="mr-1.5 h-3.5 w-3.5" /> : <Copy className="mr-1.5 h-3.5 w-3.5" />}
                 {secretCopied ? 'Kopyalandı' : 'Kopyala'}
               </Button>
             </div>
             <div className="text-[11.5px] text-muted-foreground">
               İlk istek:{' '}
-              <code className="rounded bg-secondary px-1 py-0.5">
+              <code className="break-all rounded bg-secondary px-1 py-0.5">
                 curl {BASE_URL}/me -H &quot;Authorization: Bearer {'<anahtar>'}&quot;
               </code>
             </div>

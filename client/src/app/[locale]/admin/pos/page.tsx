@@ -558,7 +558,7 @@ export default function PosIntegrationPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-5 p-3 sm:space-y-6 sm:p-4 md:p-6">
+    <div className="mx-auto w-full max-w-4xl space-y-4 p-2 sm:space-y-6 sm:p-4 md:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">POS Cihazı Entegrasyonu</h1>
@@ -587,14 +587,14 @@ export default function PosIntegrationPage() {
         </div>
       </div>
 
-      <Card className="rounded-2xl">
-        <CardHeader>
+      <Card className="gap-4 rounded-2xl py-4 sm:gap-6 sm:py-6">
+        <CardHeader className="px-4 sm:px-6">
           <CardTitle className="flex items-center gap-2 text-base">
             <CreditCard className="h-4 w-4 text-primary" />
             Entegrasyon seçin
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-5">
+        <CardContent className="space-y-4 px-4 sm:space-y-5 sm:px-6">
           <div className="flex items-start justify-between gap-3 rounded-xl border border-gray-100 bg-gray-50/60 p-3 sm:p-4">
             <div className="min-w-0">
               <Label className="text-sm font-medium">Ödemeleri POS cihazına yönlendir</Label>
@@ -742,14 +742,14 @@ export default function PosIntegrationPage() {
         </CardContent>
       </Card>
 
-      <Card className="rounded-2xl">
-        <CardHeader>
+      <Card className="gap-4 rounded-2xl py-4 sm:gap-6 sm:py-6">
+        <CardHeader className="px-4 sm:px-6">
           <CardTitle className="flex items-center gap-2 text-base">
             <Plug className="h-4 w-4 text-primary" />
             Bulut ajanı (uzaktan ödeme)
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-3 px-4 sm:px-6">
           <p className="text-sm text-muted-foreground">
             Köprü, kafe ağından dışarı kendisi bağlanır; gelen port açılmaz. Aşağıdaki iki bilgiyi
             köprünün ayar sayfasına (<span className="font-mono">127.0.0.1:4778</span>) yapıştırın.
@@ -924,14 +924,14 @@ export default function PosIntegrationPage() {
         </CardContent>
       </Card>
 
-      <Card className="rounded-2xl">
-        <CardHeader>
+      <Card className="gap-4 rounded-2xl py-4 sm:gap-6 sm:py-6">
+        <CardHeader className="px-4 sm:px-6">
           <CardTitle className="flex items-center gap-2 text-base">
             <Send className="h-4 w-4 text-primary" />
             Ödemeyi Cihaza Gönder
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-4 px-4 sm:px-6">
           <p className="text-xs text-muted-foreground">
             Aktif yöntem: <span className="font-medium text-gray-800">{activeTabDef.label}</span>
           </p>
