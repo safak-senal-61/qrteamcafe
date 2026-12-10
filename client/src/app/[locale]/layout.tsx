@@ -144,7 +144,9 @@ export default async function LocaleLayout({
   let hideConsoleLogs = false;
 
   try {
-    const res = await fetch(`${API_URL}/system-status`, { cache: 'no-store' });
+    // Bakım modu bilgisi 30 saniye önbelleklenir: her sayfa görüntülemesinde
+    // API'ye gitmek yerine Next.js veri önbelleği kullanılır.
+    const res = await fetch(`${API_URL}/system-status`, { next: { revalidate: 30 } });
     if (res.ok) {
       const data = await res.json();
       isMaintenance = data.maintenanceMode;
