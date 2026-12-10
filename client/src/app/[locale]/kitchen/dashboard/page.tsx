@@ -1,5 +1,6 @@
 'use client';
 
+import { appUrl, notifyBrowser } from '@/lib/browser-notifications';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
@@ -116,6 +117,11 @@ export default function KitchenDashboard() {
     const onNew = (order: Order) => {
       setOrders((prev) => (prev.some((o) => o.id === order.id) ? prev : [order, ...prev]));
       ping();
+      void notifyBrowser('Yeni sipariş', {
+        body: `Masa ${order.table?.tableNumber ?? '—'} · mutfak ekranı`,
+        url: appUrl('/kitchen/dashboard'),
+        tag: `kitchen-${order.id}`,
+      });
       toast({ title: 'Yeni sipariş', description: `Masa ${order.table?.tableNumber ?? '—'}` });
     };
     const onUpdate = (order: Order) =>

@@ -1,5 +1,6 @@
 'use client';
 
+import { appUrl, notifyBrowser } from '@/lib/browser-notifications';
 import { useEffect, useState, useRef } from 'react';
 import {
   Card,
@@ -324,6 +325,12 @@ export default function DashboardPage() {
         });
       }
 
+      void notifyBrowser('Yeni sipariş', {
+        body: `Masa ${order.table?.tableNumber || '?'} sipariş verdi.`,
+        url: appUrl('/admin/orders'),
+        tag: `order-${order.id}`,
+      });
+
       toast.success(`Masa ${order.table?.tableNumber || '?'} yeni sipariş verdi!`, {
         duration: 5000,
         action: {
@@ -371,6 +378,12 @@ export default function DashboardPage() {
       if (shouldPlay && audio) {
         audio.play().catch(console.error);
       }
+
+      void notifyBrowser('Garson çağrısı', {
+        body: `Masa ${call.table?.tableNumber || '?'} garson çağırıyor.`,
+        url: appUrl('/admin/waiter-calls'),
+        tag: 'waiter-call',
+      });
 
       toast.info(`Masa ${call.table?.tableNumber || '?'} garson çağırıyor!`, {
         duration: 5000,

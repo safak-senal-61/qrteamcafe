@@ -13,6 +13,7 @@ import { API_URL } from '@/lib/api';
 import ConsoleWarning from '@/components/ConsoleWarning';
 import DebugConsole from '@/components/DebugConsole';
 import CookieConsent from '@/components/cookie-consent';
+import AppInstallPrompt from '@/components/app-install-prompt';
 
 const geistSans = localFont({
   src: '../fonts/GeistVF.woff',
@@ -324,6 +325,7 @@ export default async function LocaleLayout({
           {children}
           <ConditionalFooter />
           <CookieConsent />
+          <AppInstallPrompt locale={locale} />
           <Toaster position="top-right" richColors />
         </NextIntlClientProvider>
       </body>

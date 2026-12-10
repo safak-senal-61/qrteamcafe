@@ -1490,3 +1490,24 @@
 @media (max-width:600px) {
   .qrd-consent { left:10px; right:10px; bottom:10px; width:auto; }
 }
+
+/* ——— Uygulama yükleme / bildirim çağrısı ——— */
+.qrd-prompt { position:fixed; z-index:75; right:18px; bottom:18px; width:min(330px,calc(100vw - 32px)); padding:16px 16px 14px; background:#fffdf7; border:1px solid rgba(32,42,36,.18); box-shadow:0 18px 48px rgba(20,28,23,.22); color:#202a24; animation:qrd-prompt-in .45s cubic-bezier(.22,.61,.36,1) both; }
+@keyframes qrd-prompt-in { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:none; } }
+.qrd-prompt__close { position:absolute; top:8px; right:8px; border:0; background:none; color:#9a9f94; cursor:pointer; padding:4px; }
+.qrd-prompt__close:hover { color:#202a24; }
+.qrd-prompt__eyebrow { margin:0 0 6px; font-size:10px; letter-spacing:1.4px; color:#b45f3d; font-weight:600; }
+.qrd-prompt__title { margin:0 0 6px; font-family:Georgia,serif; font-size:17px; font-weight:400; line-height:1.25; letter-spacing:-.2px; padding-right:16px; }
+.qrd-prompt__body { margin:0 0 12px; font-size:11.5px; line-height:1.65; color:#666e65; }
+.qrd-prompt__note { margin:0 0 10px; padding:7px 9px; background:#f1ece0; border-left:2px solid #b45f3d; font-size:11px; line-height:1.55; color:#4b534a; }
+.qrd-prompt__actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.qrd-prompt__btn { display:inline-flex; align-items:center; gap:5px; padding:8px 11px; border:1px solid rgba(32,42,36,.22); background:none; color:#202a24; font-size:11.5px; font-weight:600; cursor:pointer; transition:background .2s,color .2s,border-color .2s; }
+.qrd-prompt__btn:hover { background:#ece7da; }
+.qrd-prompt__btn--primary { background:#202a24; border-color:#202a24; color:#f4f1e9; }
+.qrd-prompt__btn--primary:hover { background:#b45f3d; border-color:#b45f3d; }
+.qrd-prompt__btn:disabled { opacity:.6; cursor:default; }
+.qrd-prompt__later { border:0; background:none; color:#7a8177; font-size:11px; text-decoration:underline; text-underline-offset:2px; cursor:pointer; padding:6px 2px; }
+.qrd-prompt__later:hover { color:#202a24; }
+@media (max-width:600px) {
+  .qrd-prompt { left:10px; right:10px; bottom:10px; width:auto; padding:15px 15px 13px; }
+}
