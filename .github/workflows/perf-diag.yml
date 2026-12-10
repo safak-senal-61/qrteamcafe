@@ -22,6 +22,21 @@ jobs:
           print('Süre:', data.get('elapsedMs'), 'ms · kafe:', data.get('cafes'), '· gün:', data.get('analyticsDays'))
           PY
 
+      - name: Hız sınırı bağlaması (kaba kuvvet koruması)
+        env:
+          KEY: ${{ secrets.SUPER_ADMIN_REGISTER_KEY }}
+        run: |
+          curl -sS --max-time 30 "https://api.qrders.com.tr/diag/ratelimit?key=${KEY}&n=12" -o ratelimit.json -w "HTTP %{http_code}\n"
+          python3 -m json.tool ratelimit.json || cat ratelimit.json
+          python3 - <<'PY'
+          import json, sys
+          data = json.load(open('ratelimit.json'))
+          print('İzin verilen:', data.get('allowed'), '· engellenen:', data.get('blocked'))
+          if not data.get('ok'):
+              print('Hız sınırı devreye girmedi:', data)
+              sys.exit(1)
+          PY
+
       - name: Menü özeti (anonim) ve önbellek başlığı
         run: |
           SLUG=$(curl -sS "https://api.qrders.com.tr/cafes" | python3 -c "import json,sys;d=json.load(sys.stdin);print(d[0].get('slug') or d[0].get('id') if d else 'demo-cafe')")
