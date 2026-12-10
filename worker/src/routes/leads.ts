@@ -86,7 +86,8 @@ leads.get('/leads-admin/diag', async (c) => {
       runResult = { error: err.message, name: err.name, stack: String(err.stack || '').split('\n').slice(0, 6) };
     }
   }
-  return c.json({ city, providers: providerStatus(c.env), steps, runResult });
+  const stats = await leadStats(getSql(c.env));
+  return c.json({ city, providers: providerStatus(c.env), steps, runResult, stats });
 });
 
 leads.use('/leads/*', requireAuth, requireSuperAdmin);
