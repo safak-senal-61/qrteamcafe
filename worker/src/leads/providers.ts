@@ -40,7 +40,8 @@ async function fetchWithRetry(url: string, init: RequestInit, attempts = 3): Pro
       if (attempt < attempts) await sleep(300 * attempt);
     }
   }
-  throw lastError instanceof Error ? lastError : new HttpError(502, 'Sağlayıcıya ulaşılamadı');
+  const reason = lastError instanceof Error ? lastError.message : String(lastError ?? 'bilinmeyen hata');
+  throw new HttpError(502, `Sağlayıcıya ulaşılamadı: ${reason.slice(0, 160)}`);
 }
 
 /** Overpass için birden fazla ayna: biri düşerse sıradakine geçer. */
@@ -113,6 +114,8 @@ async function geocodeArea(city: string, district?: string): Promise<BBox | null
   });
   const rows = (await res.json().catch(() => [])) as any[];
   if (!Array.isArray(rows) || rows.length === 0) return null;
+  // Nominatim beklenmedik bir gövde döndürdüyse sessizce boş sonuç üretmeyiz.
+
 
   const ranked = [...rows].sort((a, b) => {
     const ai = AREA_PRIORITY.indexOf(String(a?.addresstype ?? ''));
