@@ -49,9 +49,19 @@ places.get('/places-admin/status', async (c) => {
   const expected = String(c.env.SUPER_ADMIN_REGISTER_KEY || '');
   if (!keyMatches(c.req.query('key'), expected)) return c.json({ message: 'Yetkisiz' }, 401);
   const sql = getSql(c.env);
-  const config = await getPlacesConfig(c.env, sql, true);
-  const settings = await getPlacesSettings(sql);
-  const usage = await usageSummary(sql, 7);
+  let stage = 'config';
+  let config: Awaited<ReturnType<typeof getPlacesConfig>>;
+  let settings: Awaited<ReturnType<typeof getPlacesSettings>>;
+  let usage: Awaited<ReturnType<typeof usageSummary>>;
+  try {
+    config = await getPlacesConfig(c.env, sql, true);
+    stage = 'settings';
+    settings = await getPlacesSettings(sql);
+    stage = 'usage';
+    usage = await usageSummary(sql, 7);
+  } catch (error) {
+    return c.json({ ok: false, stage, error: (error as Error).message }, 500);
+  }
   return c.json({
     configured: config.configured,
     enabled: config.enabled,
