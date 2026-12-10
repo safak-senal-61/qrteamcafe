@@ -131,9 +131,13 @@ export default function OrdersPage() {
 
   useEffect(() => {
     fetchData();
-    // Gerçek zamanlı güncellemeler için socket eklenebilir
-    // Şimdilik polling ile 10 saniyede bir güncelleme
-    const interval = setInterval(fetchData, 10000);
+    // Socket akışı yoksa yedek olarak seyrek yenileme yapılır. Sekme arka
+    // plandayken istek atılmaz; böylece boşta API çağrısı oluşmaz.
+    const tick = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      fetchData();
+    };
+    const interval = setInterval(tick, 25000);
     return () => clearInterval(interval);
   }, [cafeId, fetchData]);
 

@@ -102,7 +102,12 @@ export default function KitchenDashboard() {
 
   useEffect(() => {
     fetchOrders();
-    const interval = setInterval(fetchOrders, 60000);
+    // Canlı akış (socket) asıl kaynaktır; polling yalnızca yedek.
+    const tick = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      fetchOrders();
+    };
+    const interval = setInterval(tick, 120000);
     return () => clearInterval(interval);
   }, [fetchOrders]);
 

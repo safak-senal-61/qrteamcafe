@@ -1,0 +1,53 @@
+import { Hono } from 'hono';
+import { getSql } from '../db';
+import type { AppEnv } from '../env';
+import { loadSuperAdminOverview } from './superAdmin';
+
+/**
+ * Otomasyon teşhis uçları.
+ *
+ * Ağır sorguların (süper admin özeti gibi) gerçek veritabanında çalıştığını
+ * doğrulamak için kullanılır. `SUPER_ADMIN_REGISTER_KEY` ile korunur ve asla
+ * kayıt içeriği döndürmez; yalnızca sayılar ve süre bilgisi verir.
+ */
+const diag = new Hono<AppEnv>();
+
+function keyMatches(provided: string | undefined, expected: string | undefined): boolean {
+  if (!provided || !expected) return false;
+  if (provided.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < provided.length; i += 1) diff |= provided.charCodeAt(i) ^ expected.charCodeAt(i);
+  return diff === 0;
+}
+
+diag.get('/diag/overview', async (c) => {
+  const expected = String(c.env.SUPER_ADMIN_REGISTER_KEY || '');
+  if (!keyMatches(c.req.query('key'), expected)) return c.json({ message: 'Yetkisiz' }, 401);
+
+  const sql = getSql(c.env);
+  const started = Date.now();
+  try {
+    const data = (await loadSuperAdminOverview(sql)) as any;
+    const elapsed = Date.now() - started;
+    return c.json({
+      ok: true,
+      elapsedMs: elapsed,
+      queries: 2,
+      cafes: Array.isArray(data.cafes) ? data.cafes.length : 0,
+      admins: Array.isArray(data.cafes)
+        ? data.cafes.reduce((sum: number, cafe: any) => sum + (cafe.admins?.length ?? 0), 0)
+        : 0,
+      announcements: Array.isArray(data.announcements) ? data.announcements.length : 0,
+      settingsKeys: Object.keys(data.settings ?? {}).length,
+      analyticsDays: Array.isArray(data.analytics?.daily) ? data.analytics.daily.length : 0,
+      topCafes: Array.isArray(data.analytics?.topCafes) ? data.analytics.topCafes.length : 0,
+      recentCafes: Array.isArray(data.analytics?.recentCafes) ? data.analytics.recentCafes.length : 0,
+      totalsPresent: Boolean(data.analytics?.totals),
+      financialExpiring: Array.isArray(data.financial?.expiringCafes) ? data.financial.expiringCafes.length : 0,
+    });
+  } catch (error) {
+    return c.json({ ok: false, error: (error as Error).message, elapsedMs: Date.now() - started }, 500);
+  }
+});
+
+export default diag;

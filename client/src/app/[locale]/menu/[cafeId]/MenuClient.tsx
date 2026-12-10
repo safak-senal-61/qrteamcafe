@@ -324,24 +324,14 @@ export default function MenuClient({
         const fetchMenu = async () => {
           try {
             console.log('Fetching menu data from (client fallback):', API_URL);
-            
-            // Fetch Cafe Details
-            const cafeRes = await fetch(`${API_URL}/cafes/${cafeId}`);
-            if (!cafeRes.ok) throw new Error('Cafe fetch failed');
-            const cafeData = await cafeRes.json();
-            setCafe(cafeData);
 
-            // Fetch Categories
-            const catRes = await fetch(`${API_URL}/categories?cafeId=${cafeId}`);
-            if (!catRes.ok) throw new Error('Categories fetch failed');
-            const catData = await catRes.json();
-            setCategories(sortCategoriesByTime(catData));
-
-            // Fetch Products
-            const prodRes = await fetch(`${API_URL}/products?cafeId=${cafeId}`);
-            if (!prodRes.ok) throw new Error('Products fetch failed');
-            const prodData = await prodRes.json();
-            setProducts(prodData.filter((p: Product) => p.isAvailable));
+            // Kafe, kategori ve ürünler tek istekte gelir.
+            const res = await fetch(`${API_URL}/menu/bootstrap?cafe=${encodeURIComponent(cafeId)}`);
+            if (!res.ok) throw new Error('Menu bootstrap failed');
+            const data = await res.json();
+            setCafe(data.cafe);
+            setCategories(sortCategoriesByTime(data.categories ?? []));
+            setProducts((data.products ?? []).filter((p: Product) => p.isAvailable));
 
           } catch (error) {
             console.error('Menu loading error:', error);

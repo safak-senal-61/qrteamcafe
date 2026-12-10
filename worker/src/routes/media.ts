@@ -46,19 +46,46 @@ export async function saveMedia(env: any, file: File): Promise<string> {
   return `/uploads/${id}`;
 }
 
+/**
+ * Görseller içerik değiştirmez (id başına tek dosya). Bu yüzden tarayıcı ve
+ * Cloudflare POP önbelleğinde tutulur; tekrar isteklerde veritabanına inilmez.
+ */
 media.get('/uploads/:id', async (c) => {
+  const id = c.req.param('id');
+  const cache = (typeof caches !== 'undefined' ? (caches as any)?.default : undefined) as Cache | undefined;
+  const key = new Request(new URL(c.req.url).toString(), { method: 'GET' });
+
+  if (cache) {
+    try {
+      const hit = await cache.match(key);
+      if (hit) return hit;
+    } catch {
+      // Cache okunamadıysa doğrudan veritabanına gidilir.
+    }
+  }
+
   const sql = getSql(c.env);
   const rows = (await sql`
-    select mime, data from media_files where id = ${c.req.param('id')} limit 1
+    select mime, data from media_files where id = ${id} limit 1
   `) as any[];
   if (!rows[0]) throw new HttpError(404, 'Görsel bulunamadı');
 
-  return new Response(fromBase64(rows[0].data), {
+  const response = new Response(fromBase64(rows[0].data), {
     headers: {
       'Content-Type': rows[0].mime,
       'Cache-Control': 'public, max-age=31536000, immutable',
+      'X-Cache': 'MISS',
     },
   });
+
+  if (cache) {
+    try {
+      await cache.put(key, response.clone());
+    } catch {
+      // Yazma başarısız olsa da yanıt döner.
+    }
+  }
+  return response;
 });
 
 function assertOwnCafe(c: any, id: string) {

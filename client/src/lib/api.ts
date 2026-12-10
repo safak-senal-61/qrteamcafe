@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { toast } from 'sonner';
 import { devLog } from '@/lib/log';
+import { installApiCache } from '@/lib/api-cache';
 
 export const getApiUrl = () => {
   if (typeof window !== 'undefined') {
@@ -154,6 +155,9 @@ export const api = axios.create({
     'Content-Type': 'application/json',
   },
 });
+
+// GET isteklerinde tekrar ve eşzamanlı istekleri azaltır (10 sn mikro önbellek).
+installApiCache(api);
 
 // Request interceptor to add token if available
 api.interceptors.request.use((config) => {

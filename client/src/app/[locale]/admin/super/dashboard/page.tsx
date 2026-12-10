@@ -280,27 +280,32 @@ export default function SuperAdminDashboard() {
     };
 
     try {
-      const [cafesData, statsData, financialData, announcementsData, settingsData, analyticsData] =
-        await Promise.all([
-          get('/super-admin/cafes'),
-          get('/super-admin/stats'),
-          get('/super-admin/financial-stats'),
-          get('/announcements'),
-          get('/super-admin/settings'),
-          get('/super-admin/analytics'),
-        ]);
+      // Panelin tüm verisi tek istekte gelir (önceden 6 ayrı çağrı vardı).
+      const overview = await get('/super-admin/overview');
 
-      if (Array.isArray(cafesData)) setCafes(cafesData);
-      if (statsData) setStats(statsData);
-      if (financialData) setFinancialStats(financialData);
-      if (Array.isArray(announcementsData)) setAnnouncements(announcementsData);
-      if (analyticsData) setAnalytics(analyticsData);
-      if (settingsData) {
-        setSettings({
-          maintenanceMode: settingsData.maintenanceMode === 'true',
-          allowRegistrations: settingsData.allowRegistrations !== 'false',
-          hideConsoleLogs: settingsData.hideConsoleLogs === 'true',
-        });
+      if (overview) {
+        const {
+          cafes: cafesData,
+          stats: statsData,
+          financial: financialData,
+          announcements: announcementsData,
+          analytics: analyticsData,
+          settings: settingsData,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        } = overview as Record<string, any>;
+
+        if (Array.isArray(cafesData)) setCafes(cafesData);
+        if (statsData) setStats(statsData as DashboardStats);
+        if (financialData) setFinancialStats(financialData as FinancialStats);
+        if (Array.isArray(announcementsData)) setAnnouncements(announcementsData);
+        if (analyticsData) setAnalytics(analyticsData as Analytics);
+        if (settingsData) {
+          setSettings({
+            maintenanceMode: settingsData.maintenanceMode === 'true',
+            allowRegistrations: settingsData.allowRegistrations !== 'false',
+            hideConsoleLogs: settingsData.hideConsoleLogs === 'true',
+          });
+        }
       }
     } catch (error) {
       console.error('Failed to fetch data:', error);

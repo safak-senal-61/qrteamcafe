@@ -55,21 +55,29 @@ export async function requireAuth(c: Context<AppEnv>, next: Next) {
     const sql = getSql(c.env);
     let active = true;
     try {
+      // Tek ifade: oturum geçerliliği + son aktivite güncellemesi. Böylece her
+      // kimlik doğrulamalı istek 2 yerine 1 subrequest harcar. Aktivite yazması
+      // 2 dakikada bir ile sınırlanır (gereksiz UPDATE üretmemek için).
       const rows = (await sql`
-        select id from auth_sessions where id = ${payload.sid} and revoked_at is null limit 1
+        with active as (
+          select id, last_active_at from auth_sessions
+          where id = ${payload.sid} and revoked_at is null
+          limit 1
+        ), touch as (
+          update auth_sessions s set last_active_at = now()
+          from active a
+          where s.id = a.id and (a.last_active_at is null or a.last_active_at < now() - interval '2 minutes')
+          returning s.id
+        )
+        select (select count(*)::int from active) as active,
+               (select count(*)::int from touch) as touched
       `) as any[];
-      active = Boolean(rows[0]);
+      active = Number(rows[0]?.active ?? 0) > 0;
     } catch (error) {
       // Tablo henüz oluşmamışsa isteği engellemeyiz.
       console.error('Oturum doğrulanamadı', String(error));
     }
     if (!active) throw new HttpError(401, 'Oturum sonlandırılmış. Lütfen tekrar giriş yapın.');
-    const touch = sql`update auth_sessions set last_active_at = now() where id = ${payload.sid}`;
-    try {
-      c.executionCtx.waitUntil(touch);
-    } catch {
-      // waitUntil yoksa güncelleme atlanır; kritik değil.
-    }
   }
 
   c.set('auth', payload);

@@ -1,40 +1,27 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import Link from 'next/link';
 import { API_URL } from '@/lib/api';
 import { DEMO_CAFE_ID, demoCafe, demoCategories, demoProducts } from '@/lib/demo-menu';
 import MenuClient from './MenuClient';
 
-async function getCafe(id: string) {
+/**
+ * Menü için gereken kafe, kategori ve ürün verisi tek istekte alınır.
+ * (Önceden 3 ayrı API çağrısı yapılıyordu.)
+ */
+async function getMenuBootstrap(key: string) {
   try {
-    const res = await fetch(`${API_URL}/cafes/${id}`, { next: { revalidate: 60 } });
+    const res = await fetch(`${API_URL}/menu/bootstrap?cafe=${encodeURIComponent(key)}`, {
+      next: { revalidate: 60 },
+    });
     if (!res.ok) return null;
-    return res.json();
+    return (await res.json()) as {
+      cafe: any;
+      categories: any[];
+      products: any[];
+    };
   } catch (error) {
-    console.error('Error fetching cafe:', error);
+    console.error('Error fetching menu bootstrap:', error);
     return null;
-  }
-}
-
-async function getCategories(cafeId: string) {
-  try {
-    const res = await fetch(`${API_URL}/categories?cafeId=${cafeId}`, { next: { revalidate: 60 } });
-    if (!res.ok) return [];
-    return res.json();
-  } catch (error) {
-    console.error('Error fetching categories:', error);
-    return [];
-  }
-}
-
-async function getProducts(cafeId: string) {
-  try {
-    const res = await fetch(`${API_URL}/products?cafeId=${cafeId}`, { next: { revalidate: 60 } });
-    if (!res.ok) return [];
-    const data = await res.json();
-    // Filter available products on server side as well
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return data.filter((p: any) => p.isAvailable);
-  } catch (error) {
-    console.error('Error fetching products:', error);
-    return [];
   }
 }
 
@@ -49,14 +36,13 @@ export default async function Page({ params, searchParams }: PageProps) {
   const table = resolvedSearchParams.table;
   const demo = resolvedSearchParams.demo;
 
-  const cafeData = await getCafe(cafeId);
-  // Kafe slug ile de açılabilir (örn. "demo-cafe"); kategori ve ürünler gerçek id ile çekilmeli.
+  // Kafe slug veya id ile açılabilir; tek istek üç veriyi de döner.
+  const bootstrap = await getMenuBootstrap(cafeId);
+  const cafeData = bootstrap?.cafe ?? null;
   const resolvedCafeId = cafeData?.id ?? cafeId;
-
-  const [categoriesData, productsData] = await Promise.all([
-    getCategories(resolvedCafeId),
-    getProducts(resolvedCafeId),
-  ]);
+  const categoriesData = bootstrap?.categories ?? [];
+  // Stokta olmayan ürünler istemciye hiç gönderilmez.
+  const productsData = (bootstrap?.products ?? []).filter((p: any) => p.isAvailable);
 
   const tableNumber = typeof table === 'string' ? table : null;
   const isDemo = demo === 'true';
@@ -85,12 +71,12 @@ export default async function Page({ params, searchParams }: PageProps) {
           <p className="mx-auto mb-6 max-w-sm text-sm leading-relaxed text-[#6f776c]">
             Bağlantı hatalı olabilir veya işletme menüsünü yayından kaldırmış olabilir.
           </p>
-          <a
+          <Link
             href="/"
             className="inline-flex items-center gap-2 bg-[#1c231e] px-6 py-3 text-[12.5px] font-semibold text-[#f4f1e9]"
           >
             qrders ana sayfa
-          </a>
+          </Link>
         </div>
       </main>
     );

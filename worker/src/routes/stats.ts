@@ -16,21 +16,20 @@ stats.get('/cafes/:id/dashboard-stats', requireAuth, requireCafeAdmin, async (c)
 
   const sql = getSql(c.env);
 
-  const cafeRows = (await sql`
-    select is_sound_enabled, plan, subscription_ends_at, trial_ends_at, is_subscription_active
-    from cafes where id = ${cafeId} limit 1
-  `) as any[];
-  if (!cafeRows[0]) throw new HttpError(404, 'Cafe bulunamadı');
-
-  const counts = (await sql`
+  // Kafe bilgisi ve sayaçlar tek sorguda birleşir (2 yerine 1 subrequest).
+  const summaryRows = (await sql`
     select
-      (select count(*)::int from orders where cafe_id = ${cafeId}) as total_orders,
+      c.is_sound_enabled, c.plan, c.subscription_ends_at, c.trial_ends_at, c.is_subscription_active,
+      (select count(*)::int from orders where cafe_id = c.id) as total_orders,
       (select coalesce(sum(total_amount), 0) from orders
-        where cafe_id = ${cafeId} and status = 'PAID' and created_at >= current_date) as daily_revenue,
-      (select count(*)::int from tables where cafe_id = ${cafeId} and is_occupied = true) as active_tables,
-      (select count(*)::int from products where cafe_id = ${cafeId}) as total_products
+        where cafe_id = c.id and status = 'PAID' and created_at >= current_date) as daily_revenue,
+      (select count(*)::int from tables where cafe_id = c.id and is_occupied = true) as active_tables,
+      (select count(*)::int from products where cafe_id = c.id) as total_products
+    from cafes c where c.id = ${cafeId} limit 1
   `) as any[];
-  const summary = counts[0] ?? {};
+  if (!summaryRows[0]) throw new HttpError(404, 'Cafe bulunamadı');
+  const cafeRow = summaryRows[0];
+  const summary = summaryRows[0] ?? {};
 
   const recentOrders = (await sql`
     select o.id, o.table_id, o.status, o.total_amount, o.created_at, o."paymentStatus",
@@ -52,23 +51,22 @@ stats.get('/cafes/:id/dashboard-stats', requireAuth, requireCafeAdmin, async (c)
     limit 5
   `) as any[];
 
+  // Garson performansı ve puan ortalaması tek sorguda gelir (2 yerine 1 subrequest).
   const waiterRows = (await sql`
     select w.id, w.first_name, w.last_name,
       coalesce(sum(o.total_amount) filter (where o.status = 'PAID' and o.created_at >= current_date), 0) as daily_sales,
       count(distinct o.table_id) filter (where o.status = 'PAID' and o.created_at >= current_date)::int as served_tables,
       coalesce(round(avg(extract(epoch from (o.delivered_at - o.created_at)) / 60)
-        filter (where o.delivered_at is not null and o.created_at >= current_date)), 0)::int as avg_service_time
+        filter (where o.delivered_at is not null and o.created_at >= current_date)), 0)::int as avg_service_time,
+      coalesce((
+        select round(avg(r.rating)::numeric, 1)::text
+        from reviews r join orders ro on ro.id = r.order_id
+        where r.cafe_id = ${cafeId} and ro.waiter_id = w.id
+      ), '0.0') as avg_rating
     from waiters w
     left join orders o on o.waiter_id = w.id and o.cafe_id = ${cafeId}
     where w.cafe_id = ${cafeId} and w.status = 'ACTIVE'
     group by w.id, w.first_name, w.last_name
-  `) as any[];
-
-  const ratingRows = (await sql`
-    select o.waiter_id, round(avg(r.rating)::numeric, 1) as avg_rating
-    from reviews r join orders o on o.id = r.order_id
-    where r.cafe_id = ${cafeId} and o.waiter_id is not null
-    group by o.waiter_id
   `) as any[];
 
   return c.json({
@@ -76,7 +74,7 @@ stats.get('/cafes/:id/dashboard-stats', requireAuth, requireCafeAdmin, async (c)
     dailyRevenue: Number(summary.daily_revenue ?? 0),
     activeTables: Number(summary.active_tables ?? 0),
     totalProducts: Number(summary.total_products ?? 0),
-    waiterPerformance: buildWaiterPerformance(waiterRows, ratingRows),
+    waiterPerformance: buildWaiterPerformance(waiterRows),
     recentOrders: recentOrders.map((order) => ({
       id: order.id,
       tableId: order.table_id,
@@ -93,25 +91,24 @@ stats.get('/cafes/:id/dashboard-stats', requireAuth, requireCafeAdmin, async (c)
       image: p.image_url,
       _count: { orderItems: Number(p.sold ?? 0) },
     })),
-    isSoundEnabled: cafeRows[0].is_sound_enabled ?? true,
+    isSoundEnabled: cafeRow.is_sound_enabled ?? true,
     subscription: {
-      plan: cafeRows[0].plan,
-      subscriptionEndsAt: cafeRows[0].subscription_ends_at,
-      trialEndsAt: cafeRows[0].trial_ends_at,
-      isSubscriptionActive: cafeRows[0].is_subscription_active,
+      plan: cafeRow.plan,
+      subscriptionEndsAt: cafeRow.subscription_ends_at,
+      trialEndsAt: cafeRow.trial_ends_at,
+      isSubscriptionActive: cafeRow.is_subscription_active,
     },
   });
 });
 
-function buildWaiterPerformance(waiterRows: any[], ratingRows: any[]) {
-  const ratings = new Map(ratingRows.map((r) => [r.waiter_id, String(r.avg_rating)]));
+function buildWaiterPerformance(waiterRows: any[]) {
   const rows = waiterRows.map((w) => ({
     id: w.id,
     name: `${w.first_name ?? ''} ${w.last_name ?? ''}`.trim(),
     dailySales: Number(w.daily_sales ?? 0),
     servedTables: Number(w.served_tables ?? 0),
     avgServiceTime: Number(w.avg_service_time ?? 0),
-    avgRating: ratings.get(w.id) ?? '0.0',
+    avgRating: w.avg_rating ? String(w.avg_rating) : '0.0',
   }));
 
   const totalRevenue = rows.reduce((sum, w) => sum + w.dailySales, 0);

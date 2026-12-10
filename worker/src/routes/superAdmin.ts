@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { hash } from 'bcryptjs';
 import { getSql, camelize } from '../db';
+import { cachedJson, purgeCache } from '../cache';
 import { requireAuth, requireSuperAdmin } from '../auth';
 import { HttpError, type AppEnv } from '../env';
 import { escapeHtml, sendBulkEmail, onesignalFrom } from '../email';
@@ -59,27 +60,31 @@ superAdmin.post('/super-admin/register', async (c) => {
 
 /** Herkese açık sistem ayarları (fiyatlar, bakım modu vb.). Gizli değer tutulmaz. */
 superAdmin.get('/super-admin/settings', async (c) => {
-  const sql = getSql(c.env);
-  const rows = (await sql`select key, value from system_settings`) as any[];
-  const out: Record<string, string> = {};
-  for (const row of rows) {
-    // Bot oturum kayıtları ayarlar listesinde görünmesin.
-    if (String(row.key).startsWith('tg:session:')) continue;
-    out[row.key] = row.value;
-  }
-  return c.json(out);
+  return cachedJson(c, { ttl: 60, swr: 300 }, async () => {
+    const sql = getSql(c.env);
+    const rows = (await sql`select key, value from system_settings`) as any[];
+    const out: Record<string, string> = {};
+    for (const row of rows) {
+      // Bot oturum kayıtları ayarlar listesinde görünmesin.
+      if (String(row.key).startsWith('tg:session:')) continue;
+      out[row.key] = row.value;
+    }
+    return out;
+  });
 });
 
 /** Ön yüz layout'unun bakım modu kontrolü. */
 superAdmin.get('/system-status', async (c) => {
-  const sql = getSql(c.env);
-  const rows = (await sql`
-    select key, value from system_settings where key in ('maintenanceMode', 'hideConsoleLogs')
-  `) as any[];
-  const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
-  return c.json({
-    maintenanceMode: map.maintenanceMode === 'true',
-    hideConsoleLogs: map.hideConsoleLogs === 'true',
+  return cachedJson(c, { ttl: 60, swr: 300 }, async () => {
+    const sql = getSql(c.env);
+    const rows = (await sql`
+      select key, value from system_settings where key in ('maintenanceMode', 'hideConsoleLogs')
+    `) as any[];
+    const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+    return {
+      maintenanceMode: map.maintenanceMode === 'true',
+      hideConsoleLogs: map.hideConsoleLogs === 'true',
+    };
   });
 });
 
@@ -95,6 +100,8 @@ superAdmin.patch('/super-admin/settings', requireAuth, requireSuperAdmin, async 
     on conflict (key) do update set value = excluded.value, updated_at = now()
     returning id, key, value, description, created_at, updated_at
   `) as any[];
+  purgeCache('/super-admin/settings');
+  purgeCache('/system-status');
   return c.json(camelize(rows[0]));
 });
 
@@ -271,6 +278,144 @@ superAdmin.get('/super-admin/analytics', requireAuth, requireSuperAdmin, async (
     })),
     recentCafes: recentCafes.map((row) => camelize(row)),
   });
+});
+
+/**
+ * Süper admin panosu için birleşik özet.
+ *
+ * Panel açılışında 6 ayrı istek (cafes, stats, financial, analytics, settings,
+ * announcements) yerine tek istek atılır; veritabanına 2 sorgu gider. Böylece
+ * hem tarayıcı istek sayısı hem de Worker subrequest bütçesi korunur.
+ */
+export async function loadSuperAdminOverview(sql: any) {
+  const [lists, metrics] = await Promise.all([
+    sql`
+      select
+        coalesce((
+          select json_agg(t)
+          from (
+            select c.*,
+              coalesce((
+                select json_agg(json_build_object(
+                  'id', a.id, 'cafe_id', a.cafe_id, 'email', a.email, 'name', a.name,
+                  'is_active', a.is_active, 'is_approved', a.is_approved, 'created_at', a.created_at
+                ) order by a.created_at asc)
+                from cafe_admins a where a.cafe_id = c.id
+              ), '[]'::json) as admins
+            from cafes c order by c.created_at desc
+          ) t
+        ), '[]'::json) as cafes,
+        coalesce((
+          select json_agg(a order by a.created_at desc)
+          from announcements a
+        ), '[]'::json) as announcements,
+        coalesce((
+          select json_object_agg(key, value)
+          from system_settings
+          where key not like 'tg:session:%'
+        ), '{}'::json) as settings
+    `,
+    sql`
+      select json_build_object(
+        'stats', json_build_object(
+          'totalCafes', (select count(*)::int from cafes),
+          'pendingCafes', (select count(*)::int from cafes where status = 'PENDING'),
+          'activeCafes', (select count(*)::int from cafes where status = 'APPROVED' and is_active = true),
+          'rejectedCafes', (select count(*)::int from cafes where status = 'REJECTED'),
+          'totalUsers', (select count(*)::int from cafe_admins),
+          'totalOrders', (select count(*)::int from orders),
+          'trialCafes', (select count(*)::int from cafes where plan = 'trial'),
+          'premiumCafes', (select count(*)::int from cafes where plan <> 'trial')
+        ),
+        'financial', json_build_object(
+          'trialCafes', (select count(*)::int from cafes where plan = 'trial'),
+          'proCafes', (select count(*)::int from cafes where plan = 'pro'),
+          'enterpriseCafes', (select count(*)::int from cafes where plan = 'enterprise'),
+          'activeSubscriptions', (select count(*)::int from cafes where is_subscription_active = true),
+          'expiringCafes', coalesce((
+            select json_agg(x order by x.subscription_ends_at asc)
+            from (
+              select id, name, subscription_ends_at, plan from cafes
+              where is_subscription_active = true
+                and subscription_ends_at between now() and now() + interval '7 days'
+              order by subscription_ends_at asc
+            ) x
+          ), '[]'::json)
+        ),
+        'analytics', json_build_object(
+          'daily', coalesce((
+            select json_agg(d order by d.day asc)
+            from (
+              select
+                to_char(day::date, 'YYYY-MM-DD') as day,
+                (select count(*) from cafes where created_at::date = day::date)::int as cafes,
+                (select count(*) from orders where created_at::date = day::date)::int as orders,
+                (select coalesce(sum(total_amount), 0) from orders
+                  where created_at::date = day::date and status = 'PAID') as revenue
+              from generate_series(current_date - interval '13 days', current_date, interval '1 day') as day
+            ) d
+          ), '[]'::json),
+          'totals', (
+            select json_build_object(
+              'ordersToday', (select count(*) from orders where created_at >= current_date)::int,
+              'revenueToday', (select coalesce(sum(total_amount), 0) from orders where status = 'PAID' and created_at >= current_date),
+              'orders7d', (select count(*) from orders where created_at >= now() - interval '7 days')::int,
+              'newCafes7d', (select count(*) from cafes where created_at >= now() - interval '7 days')::int,
+              'newCafes30d', (select count(*) from cafes where created_at >= now() - interval '30 days')::int,
+              'totalCustomers', (select count(*) from customers)::int,
+              'activeAdmins', (select count(*) from cafe_admins where is_active = true)::int,
+              'trialCafes', (select count(*) from cafes where plan = 'trial' and is_active = true)::int,
+              'paidCafes', (select count(*) from cafes where plan <> 'trial' and is_subscription_active = true)::int
+            )
+          ),
+          'topCafes', coalesce((
+            select json_agg(t order by t.order_count desc)
+            from (
+              select c.id, c.name,
+                count(o.id)::int as order_count,
+                coalesce(sum(o.total_amount) filter (where o.status = 'PAID'), 0) as revenue
+              from cafes c
+              left join orders o on o.cafe_id = c.id and o.created_at >= now() - interval '30 days'
+              group by c.id, c.name
+              having count(o.id) > 0
+              order by order_count desc
+              limit 5
+            ) t
+          ), '[]'::json),
+          'recentCafes', coalesce((
+            select json_agg(r order by r.created_at desc)
+            from (
+              select id, name, status, plan, created_at, city, district
+              from cafes order by created_at desc limit 6
+            ) r
+          ), '[]'::json)
+        )
+      ) as payload
+    `,
+  ]);
+
+  const listRow = (lists as any[])[0] ?? {};
+  const metricsRow = ((metrics as any[])[0]?.payload ?? {}) as any;
+
+  const cafes = ((listRow.cafes as any[]) ?? []).map((cafe) => {
+    const { iyzico_card_user_key, iyzico_sub_reference_code, wifi_password, admins, ...rest } = cafe;
+    return { ...camelize<any>(rest), admins: ((admins as any[]) ?? []).map((a) => camelize(a)) };
+  });
+
+  const settingsMap = (listRow.settings ?? {}) as Record<string, string>;
+
+  return {
+    cafes,
+    announcements: ((listRow.announcements as any[]) ?? []).map((row) => camelize(row)),
+    settings: settingsMap,
+    stats: camelize(metricsRow.stats ?? {}),
+    financial: camelize(metricsRow.financial ?? {}),
+    analytics: camelize(metricsRow.analytics ?? {}),
+  };
+}
+
+superAdmin.get('/super-admin/overview', requireAuth, requireSuperAdmin, async (c) => {
+  return c.json((await loadSuperAdminOverview(getSql(c.env))) as any);
 });
 
 superAdmin.patch('/super-admin/cafes/:id/:action{approve|reject}', requireAuth, requireSuperAdmin, async (c) => {

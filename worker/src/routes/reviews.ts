@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { getSql } from '../db';
 import { optionalAuth, requireAuth, requireCafeAdmin } from '../auth';
 import { HttpError, type AppEnv } from '../env';
+import { cachedJson } from '../cache';
 
 const reviews = new Hono<AppEnv>();
 
@@ -38,16 +39,19 @@ reviews.get('/reviews', optionalAuth, async (c) => {
   const productId = c.req.query('productId');
 
   if (productId) {
-    const rows = (await sql.query(
-      `select r.*, p.name as product_name, p.image_url as product_image
-       from reviews r
-       left join products p on p.id = r.product_id
-       where r.product_id = $1 and coalesce(r.is_visible, true) = true
-       order by r.created_at desc
-       limit 20`,
-      [productId],
-    )) as Row[];
-    return c.json(rows.map(mapReview));
+    // Ürün yorumları herkese açık; 2 dakika önbelleklenir.
+    return cachedJson(c, { ttl: 120, swr: 600 }, async () => {
+      const rows = (await sql.query(
+        `select r.*, p.name as product_name, p.image_url as product_image
+         from reviews r
+         left join products p on p.id = r.product_id
+         where r.product_id = $1 and coalesce(r.is_visible, true) = true
+         order by r.created_at desc
+         limit 20`,
+        [productId],
+      )) as Row[];
+      return rows.map(mapReview);
+    });
   }
 
   const auth = c.get('auth');

@@ -1,0 +1,39 @@
+name: Perf Diag
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Süper admin özeti (ağır sorgu) kontrolü
+        env:
+          KEY: ${{ secrets.SUPER_ADMIN_REGISTER_KEY }}
+        run: |
+          curl -sS --max-time 90 "https://api.qrders.com.tr/diag/overview?key=${KEY}" -o overview.json -w "HTTP %{http_code}\n"
+          python3 -m json.tool overview.json || cat overview.json
+          python3 - <<'PY'
+          import json, sys
+          data = json.load(open('overview.json'))
+          if not data.get('ok'):
+              print('Özet sorgusu başarısız:', data)
+              sys.exit(1)
+          print('Süre:', data.get('elapsedMs'), 'ms · kafe:', data.get('cafes'), '· gün:', data.get('analyticsDays'))
+          PY
+
+      - name: Menü özeti (anonim) ve önbellek başlığı
+        run: |
+          curl -sS -D menu-headers.txt "https://api.qrders.com.tr/menu/bootstrap?cafe=demo-cafe" -o menu.json -w "HTTP %{http_code}\n" || true
+          grep -i "x-cache\|cache-control" menu-headers.txt || true
+          python3 -c "import json;d=json.load(open('menu.json'));print('kategori:',len(d.get('categories',[])),'ürün:',len(d.get('products',[])))" || cat menu.json
+
+      - name: Menü özeti ikinci istek (önbellek isabeti beklenir)
+        run: |
+          curl -sS -D menu2-headers.txt "https://api.qrders.com.tr/menu/bootstrap?cafe=demo-cafe" -o /dev/null -w "HTTP %{http_code}\n"
+          grep -i "x-cache" menu2-headers.txt || true
+
+      - name: Sistem durumu önbelleği
+        run: |
+          curl -sS -D status-headers.txt "https://api.qrders.com.tr/system-status" -o /dev/null -w "HTTP %{http_code}\n"
+          grep -i "x-cache" status-headers.txt || true
