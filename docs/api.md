@@ -136,6 +136,34 @@ X-RateLimit-Window: 60
 Toplu işlemlerde saniyede 2 isteği geçmemek ve `429` yanıtlarında
 `Retry-After` kadar beklemek önerilir.
 
+## Webhook bildirimleri
+
+Kurumsal pakette sipariş, garson çağrısı ve değerlendirme olayları işletmenin
+kendi HTTPS ucuna imzalı olarak gönderilir. Tam akış, imza doğrulama örneği ve
+yeniden deneme takvimi için [webhooks.md](webhooks.md).
+
+```http
+POST /webhooks                     # yeni uç nokta (en fazla 10)
+PATCH /webhooks/:id                # URL, olaylar, aktiflik
+POST /webhooks/:id/test            # test teslimatı
+POST /webhooks/:id/rotate-secret   # sırrı yenile
+GET  /webhooks/:id/deliveries      # son 25 teslimat
+DELETE /webhooks/:id
+```
+
+```json
+{
+  "endpoint": { "id": "w1", "url": "https://ornek.com/qrders",
+                "events": ["order.created"], "active": true },
+  "secret": "whsec_9f3c...",
+  "warning": "İmza doğrulaması için bu sırrı şimdi kaydedin."
+}
+```
+
+Olaylar: `order.created`, `order.status_changed`, `waiter_call.created`,
+`review.created`. İstek başlıkları `X-QRders-Event`, `X-QRders-Delivery` ve
+`X-QRders-Signature: t=<unix>,v1=<hmac>` biçimindedir.
+
 ## Hata kodları
 
 | Durum | Kod | Anlam |

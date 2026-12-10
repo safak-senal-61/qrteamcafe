@@ -77,6 +77,7 @@ export const PATH_FEATURES: { prefix: string; feature: FeatureKey }[] = [
   { prefix: '/admin/team', feature: 'team' },
   { prefix: '/admin/email', feature: 'email' },
   { prefix: '/admin/api', feature: 'api' },
+  { prefix: '/admin/webhooks', feature: 'webhooks' },
 ];
 
 export const FEATURE_LABELS: Record<FeatureKey, string> = {

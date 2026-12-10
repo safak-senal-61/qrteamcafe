@@ -21,6 +21,7 @@ import {
   Search,
   Lock,
   KeyRound,
+  Webhook,
 } from 'lucide-react';
 import { planName, type EffectivePlan, type FeatureKey } from '@/lib/plans';
 import { usePlan } from '@/providers/PlanProvider';
@@ -70,6 +71,7 @@ const menuGroups: { label: string; items: MenuItem[] }[] = [
       { title: 'Ekip & Yetkiler', href: '/admin/team', icon: ShieldCheck, feature: 'team' },
       { title: 'Cafe Maili', href: '/admin/email', icon: Mail, feature: 'email' },
       { title: 'API & Entegrasyon', href: '/admin/api', icon: KeyRound, feature: 'api' },
+      { title: 'Webhook Bildirimleri', href: '/admin/webhooks', icon: Webhook, feature: 'webhooks' },
       { title: 'Ayarlar', href: '/admin/settings', icon: Settings },
     ],
   },

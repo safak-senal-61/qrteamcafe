@@ -32,7 +32,7 @@ yalnızca görünümü ayarlar.
 | Ekip ve yetkiler (`team`) | — | — | — | ✓ |
 | Cafe Maili (`email`) | — | — | — | ✓ |
 | API erişimi (`api`) | — | — | — | ✓ |
-| Webhook (`webhooks`) | — | — | — | ✓ |
+| Webhook (`webhooks`) | — | — | — | ✓ (10 uç nokta) |
 | Çoklu şube (`multi_branch`) | — | — | — | ✓ |
 
 Kotalar:
@@ -44,6 +44,7 @@ Kotalar:
 | Personel | 2 | 1 | 20 | Sınırsız |
 | API anahtarı | 0 | 0 | 0 | 10 |
 | API istek/dk | 0 | 0 | 0 | 120 |
+| Webhook uç noktası | 0 | 0 | 0 | 10 |
 | Rapor geçmişi | 7 gün | 7 gün | 90 gün | 365 gün |
 
 `-1` değeri sınırsız anlamına gelir.

@@ -530,15 +530,21 @@ if (expected !== receivedSignature) throw new Error('imza geçersiz');`}</CodeBl
             response={`{ "days": 7, "order_count": 342, "revenue": "48210.00",
   "average_order": "140.96", "cancelled": 6 }`}
           />
-          <div className="rounded-xl border border-dashed border-border px-4 py-3">
+          <div className="rounded-xl border border-border bg-card px-4 py-3">
             <p className="flex items-center gap-2 text-[12.5px] font-semibold text-foreground">
               <Webhook className="h-4 w-4 text-primary" />
-              Yakında: sipariş ve ödeme webhook bildirimleri
+              Webhook bildirimleri
             </p>
             <p className="mt-1 text-[12px] text-muted-foreground">
-              Anlık bildirim için kendi HTTPS ucunuzu kaydedebileceksiniz; imza doğrulaması HMAC-SHA256 ile
-              yapılacak.
+              Sipariş, garson çağrısı ve değerlendirme olaylarını kendi HTTPS ucunuza HMAC-SHA256 imzalı
+              isteklerle iletin. Uç noktaları, imza anahtarını ve teslimat geçmişini{' '}
+              <a href="/admin/webhooks" className="font-semibold text-primary underline">
+                Webhook Bildirimleri
+              </a>{' '}
+              sayfasından yönetin.
             </p>
+            <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-950 px-3 py-2 text-[11.5px] text-slate-200"><code>{`X-QRders-Event: order.created
+X-QRders-Signature: t=1765...,v1=8f2c...`}</code></pre>
           </div>
         </TabsContent>
 

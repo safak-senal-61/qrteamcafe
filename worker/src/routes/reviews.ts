@@ -4,6 +4,7 @@ import { featureRequired } from '../entitlements';
 import { optionalAuth, requireAuth, requireCafeAdmin } from '../auth';
 import { HttpError, type AppEnv } from '../env';
 import { cachedJson } from '../cache';
+import { emitWebhook } from '../webhooks';
 
 const reviews = new Hono<AppEnv>();
 
@@ -181,6 +182,10 @@ reviews.post('/reviews', requireAuth, async (c) => {
   }
 
   await refreshProductRating(sql, productId);
+
+  await emitWebhook(c, product.cafe_id as string, 'review.created', {
+    review: mapReview(rows[0]),
+  });
 
   return c.json(mapReview(rows[0]));
 });

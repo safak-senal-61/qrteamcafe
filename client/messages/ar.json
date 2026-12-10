@@ -158,7 +158,9 @@
     "contact": "اتصل بنا",
     "privacy": "سياسة الخصوصية",
     "terms": "شروط الاستخدام",
-    "kvkk": "KVKK"
+    "kvkk": "KVKK",
+    "cookiePolicy": "سياسة ملفات تعريف الارتباط",
+    "cookieSettings": "إعدادات ملفات تعريف الارتباط"
   },
   "Footer": {
     "product": "المنتج",

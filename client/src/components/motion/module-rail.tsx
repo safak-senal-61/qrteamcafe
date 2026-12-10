@@ -7,12 +7,12 @@ import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { SplitWords } from './split-words';
 
 const MODULES = [
-  { key: 'menu', image: '/images/modules/menu.svg' },
-  { key: 'order', image: '/images/modules/order.svg' },
-  { key: 'panel', image: '/images/modules/panel.svg' },
-  { key: 'waiter', image: '/images/modules/waiter.svg' },
-  { key: 'kds', image: '/images/modules/kds.svg' },
-  { key: 'analytics', image: '/images/modules/analytics.svg' },
+  { key: 'menu', image: '/images/modules/menu.png' },
+  { key: 'order', image: '/images/modules/order.png' },
+  { key: 'panel', image: '/images/modules/panel.png' },
+  { key: 'waiter', image: '/images/modules/waiter.png' },
+  { key: 'kds', image: '/images/modules/kds.png' },
+  { key: 'analytics', image: '/images/modules/analytics.png' },
 ] as const;
 
 const AUTOPLAY_MS = 5200;
@@ -154,8 +154,8 @@ export default function ModuleRail() {
                 <Image
                   src={module.image}
                   alt={t(`modules.items.${module.key}.title`)}
-                  width={400}
-                  height={250}
+                  width={1000}
+                  height={625}
                   unoptimized
                   sizes="(max-width: 700px) 84vw, 340px"
                 />

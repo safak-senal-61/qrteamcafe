@@ -4,6 +4,7 @@ import { requireAuth, requireCafeAdmin, requireStaff, optionalAuth, assertSameCa
 import { publish, refreshActiveTables } from '../realtime';
 import { HttpError, type AppEnv } from '../env';
 import { assertIpAllowed, assertWithinRange, readAccessConfig } from '../access';
+import { emitWebhook } from '../webhooks';
 
 const orders = new Hono<AppEnv>();
 
@@ -119,6 +120,15 @@ orders.post('/orders', async (c) => {
 
   await refreshActiveTables(c.env, cafeId);
 
+  await emitWebhook(c, cafeId, 'order.created', {
+    orderId: order?.id ?? orderId,
+    tableId,
+    status: 'PENDING',
+    totalAmount,
+    itemCount: prepared.length,
+    order,
+  });
+
   return c.json(order, 201);
 });
 
@@ -201,6 +211,13 @@ orders.patch('/orders/:id/status', optionalAuth, async (c) => {
 
   const order = await loadOrder(sql, String(id));
   await publish(c.env, rows[0].cafe_id, 'orderStatusUpdate', order, { roles: ['admin', 'waiter', 'kitchen'] });
+
+  await emitWebhook(c, rows[0].cafe_id, 'order.status_changed', {
+    orderId: String(id),
+    previousStatus: current[0].status,
+    status,
+    order,
+  });
   if (rows[0].table_id) {
     await publish(c.env, rows[0].cafe_id, 'orderStatusUpdate', order, { tableId: rows[0].table_id });
   }

@@ -163,7 +163,9 @@
     "terms": "Kullanım Şartları",
     "kvkk": "KVKK",
     "distanceSales": "Uzaktan Satış Sözleşmesi",
-    "returnPolicy": "İade Politikası"
+    "returnPolicy": "İade Politikası",
+    "cookiePolicy": "Çerez Politikası",
+    "cookieSettings": "Çerez ayarları"
   },
   "Footer": {
     "product": "Ürün",

@@ -17,6 +17,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: '/terms', priority: 0.3, changeFrequency: 'yearly' },
     { path: '/distance-sales-agreement', priority: 0.3, changeFrequency: 'yearly' },
     { path: '/return-policy', priority: 0.3, changeFrequency: 'yearly' },
+    { path: '/cerez-politikasi', priority: 0.3, changeFrequency: 'yearly' },
   ];
 
   const locales = ['', '/en', '/ar'];

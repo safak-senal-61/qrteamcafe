@@ -12,6 +12,7 @@ import MaintenancePage from '@/components/MaintenancePage';
 import { API_URL } from '@/lib/api';
 import ConsoleWarning from '@/components/ConsoleWarning';
 import DebugConsole from '@/components/DebugConsole';
+import CookieConsent from '@/components/cookie-consent';
 
 const geistSans = localFont({
   src: '../fonts/GeistVF.woff',
@@ -322,6 +323,7 @@ export default async function LocaleLayout({
           <BackToHomeButton />
           {children}
           <ConditionalFooter />
+          <CookieConsent />
           <Toaster position="top-right" richColors />
         </NextIntlClientProvider>
       </body>

@@ -4,6 +4,7 @@ import { requireAuth, requireStaff, assertSameCafe } from '../auth';
 import { publish } from '../realtime';
 import { HttpError, type AppEnv } from '../env';
 import { assertIpAllowed, readAccessConfig } from '../access';
+import { emitWebhook } from '../webhooks';
 
 const waiter = new Hono<AppEnv>();
 
@@ -32,6 +33,13 @@ waiter.post('/waiter-calls', async (c) => {
   const call = { ...camelize<any>(rows[0]), tableNumber: tables[0]?.table_number ?? null };
 
   await publish(c.env, cafeId, 'waiterCall', call, { roles: ['admin', 'waiter'] });
+
+  await emitWebhook(c, cafeId, 'waiter_call.created', {
+    callId: call.id,
+    tableId,
+    tableNumber: call.tableNumber,
+    type: call.type,
+  });
 
   return c.json(call, 201);
 });

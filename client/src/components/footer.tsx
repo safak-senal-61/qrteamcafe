@@ -1,4 +1,5 @@
 import { Link } from '@/navigation';
+import { CookieSettingsButton } from '@/components/cookie-consent';
 import { Facebook, Twitter, Instagram, Linkedin } from 'lucide-react';
 import Image from 'next/image';
 import { useTranslations } from 'next-intl';
@@ -55,6 +56,8 @@ export default function Footer() {
               <li><Link href="/distance-sales-agreement">{nav('distanceSales')}</Link></li>
               <li><Link href="/return-policy">{nav('returnPolicy')}</Link></li>
               <li><Link href="/kvkk">{nav('kvkk')}</Link></li>
+              <li><Link href="/cerez-politikasi">{nav('cookiePolicy')}</Link></li>
+              <li><CookieSettingsButton className="qrd-foot__cookie-btn">{nav('cookieSettings')}</CookieSettingsButton></li>
             </ul>
           </div>
         </div>

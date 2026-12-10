@@ -21,9 +21,12 @@ import placesRoutes from './routes/places';
 import diagRoutes from './routes/diag';
 import entitlementRoutes from './routes/entitlements';
 import apiKeyRoutes from './routes/apiKeys';
+import webhookRoutes from './routes/webhooks';
+import sitePageRoutes from './routes/sitePages';
 import publicApiRoutes from './routes/publicApi';
 import telegramRoutes from './telegram';
 import { reconcilePendingPayments } from './payments/reconcile';
+import { processWebhookQueue } from './webhooks';
 import { HttpError, type AppEnv, type Env } from './env';
 import { authRateLimit } from './ratelimit';
 
@@ -122,6 +125,8 @@ app.route('/', placesRoutes);
 app.route('/', diagRoutes);
 app.route('/', entitlementRoutes);
 app.route('/', apiKeyRoutes);
+app.route('/', webhookRoutes);
+app.route('/', sitePageRoutes);
 app.route('/', publicApiRoutes);
 app.route('/', telegramRoutes);
 app.route('/', supportRoutes);
@@ -161,6 +166,10 @@ export default {
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(
       reconcilePendingPayments(env).catch((error) => console.error('reconcile failed', error)),
+    );
+    // Başarısız webhook teslimatlarını yeniden dene (artan aralıklarla).
+    ctx.waitUntil(
+      processWebhookQueue(env).catch((error) => console.error('webhook queue failed', error)),
     );
   },
 } satisfies ExportedHandler<Env>;

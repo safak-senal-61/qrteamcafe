@@ -24,6 +24,7 @@ import {
   LayoutDashboard,
   Loader2,
   LogOut,
+  FileText,
   Mail,
   Megaphone,
   MessageCircle,
@@ -672,6 +673,16 @@ export default function SuperAdminDashboard() {
           </div>
 
           <div className="flex items-center gap-1.5">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => router.push('/admin/super/site')}
+              className="h-9 rounded-full px-2.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <FileText className="h-4 w-4" />
+              <span className="ml-1.5 hidden lg:inline">Site İçeriği</span>
+            </Button>
+
             <Button
               variant="ghost"
               size="sm"

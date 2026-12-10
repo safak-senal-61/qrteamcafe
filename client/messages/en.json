@@ -162,7 +162,9 @@
     "terms": "Terms of Use",
     "kvkk": "KVKK",
     "distanceSales": "Distance Sales Agreement",
-    "returnPolicy": "Return Policy"
+    "returnPolicy": "Return Policy",
+    "cookiePolicy": "Cookie Policy",
+    "cookieSettings": "Cookie settings"
   },
   "Footer": {
     "product": "Product",
